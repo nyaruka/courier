@@ -1,3 +1,7 @@
+## v26.3.86 (2026-11-30)
+ * Record outgoing message parts as segments and derive message status from them
+ * Update to latest phonenumbers
+
 ## v26.3.85 (2026-11-23)
  * Treat channels of suspended workspaces as not found
  * Run CI against PostgreSQL 18
