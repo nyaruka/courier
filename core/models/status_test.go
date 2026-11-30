@@ -777,6 +777,13 @@ func TestWriteStatusUpdatesSegments(t *testing.T) {
 	assertdb.Query(t, rt.DB, `SELECT status, external_identifier FROM msgs_msg WHERE id = 10001`).Columns(map[string]any{"status": "D", "external_identifier": "old1"})
 	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment WHERE msg_id = 10001`).Map(map[string]any{"old1": "D"})
 
+	// a msg which is sent again loses the segments of its earlier attempt
+	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q' WHERE uuid = $1`, msg1)
+	sent(msg1, "r1", "p1")
+	assertSegments(msg1, map[string]any{"r1": "W", "p1": "D"})
+	report("r1", models.MsgStatusDelivered)
+	assertMsg(msg1, "D", "r1", 2)
+
 	// a report for an unknown external ID writes nothing
 	report("xxx", models.MsgStatusDelivered)
 	assertdb.Query(t, rt.DB, `SELECT count(*) FROM msgs_msgsegment WHERE external_identifier = 'xxx'`).Returns(0)
@@ -805,12 +812,12 @@ func TestWriteStatusUpdatesSegmentReportsSameBatch(t *testing.T) {
 	})
 	assert.NoError(t, err)
 
-	// the first report found only its own segment so delivered the msg early, which it stays
+	// the batch's sent segments are written first, so the first report only moves the msg on as far as its other part
 	statuses := make([]models.MsgStatus, len(changes))
 	for i, c := range changes {
 		statuses[i] = c.MsgStatus
 	}
-	assert.Equal(t, []models.MsgStatus{"D"}, statuses)
+	assert.Equal(t, []models.MsgStatus{"W", "D"}, statuses)
 
 	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(map[string]any{"p1": "D", "p2": "D"})
 	assertdb.Query(t, rt.DB, `SELECT status, external_identifier, array_to_string(log_uuids, ',') AS logs FROM msgs_msg WHERE uuid = $1`, msgUUID).
