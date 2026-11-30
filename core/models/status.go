@@ -17,6 +17,7 @@ import (
 	"github.com/nyaruka/gocommon/uuids"
 	"github.com/nyaruka/goflow/core/events"
 	"github.com/nyaruka/null/v3"
+	"github.com/vinovest/sqlx"
 )
 
 // StatusUpdate represents a status update on a message
@@ -31,6 +32,14 @@ type StatusUpdate struct {
 	// URNs the provider reported for the message's recipient alongside the status, to be added to the contact if
 	// they don't already have them - e.g. a WhatsApp business-scoped user ID on a delivery report
 	OtherURNs_ []urns.URN `json:"other_urns,omitempty" db:"-"`
+
+	// every distinct external ID the provider gave the parts of the message when it was sent - only set on the sender's
+	// own update, which records a segment for each
+	SentExternalIDs_ []string `json:"sent_external_ids,omitempty" db:"-"`
+
+	// whether this update was keyed by external ID, i.e. is a provider's report on one part of the message - serialized
+	// so it isn't lost when an update whose msg UUID has been resolved is spooled
+	ByExternalID_ bool `json:"by_external_id,omitempty" db:"-"`
 }
 
 func (s *StatusUpdate) EventUUID() uuids.UUID    { return uuids.UUID(s.MsgUUID_) }
@@ -44,6 +53,33 @@ func (s *StatusUpdate) Status() MsgStatus          { return s.Status_ }
 func (s *StatusUpdate) SetStatus(status MsgStatus) { s.Status_ = status }
 
 func (s *StatusUpdate) OtherURNs() []urns.URN { return s.OtherURNs_ }
+
+func (s *StatusUpdate) SentExternalIDs() []string { return s.SentExternalIDs_ }
+
+// SetSentExternalIDs records the external IDs a send returned. Multi-part sends can return the same ID for several
+// parts, so they're deduped, and the first is kept as the message's own external identifier.
+func (s *StatusUpdate) SetSentExternalIDs(ids []string) {
+	s.SentExternalIDs_ = nil
+	for _, id := range ids {
+		if id != "" && !slices.Contains(s.SentExternalIDs_, id) {
+			s.SentExternalIDs_ = append(s.SentExternalIDs_, id)
+		}
+	}
+	if len(s.SentExternalIDs_) > 0 {
+		s.ExternalIdentifier_ = s.SentExternalIDs_[0]
+	}
+}
+
+// whether this is a provider's report on one part of a message, keyed by that part's external ID, which is recorded on
+// the part's segment, with the message taking the status of all its segments. Errored reports bypass segments so that
+// they keep their message level retry semantics.
+func (s *StatusUpdate) isSegmentReport() bool {
+	return s.ByExternalID_ && s.ExternalIdentifier_ != "" && segmentStatuses[s.Status_]
+}
+
+var segmentStatuses = map[MsgStatus]bool{
+	MsgStatusWired: true, MsgStatusSent: true, MsgStatusDelivered: true, MsgStatusRead: true, MsgStatusFailed: true,
+}
 
 // WithOtherURN adds a URN the provider reported for the recipient, to be added to their contact when this status
 // is written
@@ -88,9 +124,15 @@ func WriteStatusUpdate(ctx context.Context, rt *runtime.Runtime, status *StatusU
 			rc := rt.VK.Get()
 			defer rc.Close()
 
-			err := sentExternalIDs.Set(ctx, rc, fmt.Sprintf("%d|%s", status.ChannelID_, status.ExternalIdentifier_), string(status.MsgUUID()))
-			if err != nil {
-				log.Error("error recording external id", "error", err)
+			extIDs := status.SentExternalIDs_
+			if len(extIDs) == 0 {
+				extIDs = []string{status.ExternalIdentifier_}
+			}
+			for _, extID := range extIDs {
+				err := sentExternalIDs.Set(ctx, rc, fmt.Sprintf("%d|%s", status.ChannelID_, extID), string(status.MsgUUID()))
+				if err != nil {
+					log.Error("error recording external id", "error", err)
+				}
 			}
 		}
 
@@ -191,6 +233,7 @@ func writeStatusUpdatesToDB(ctx context.Context, rt *runtime.Runtime, statuses [
 	missingUUID := make([]*StatusUpdate, 0, len(statuses))
 	for _, s := range statuses {
 		if s.MsgUUID_ == "" {
+			s.ByExternalID_ = true
 			missingUUID = append(missingUUID, s)
 		}
 	}
@@ -267,6 +310,13 @@ func dailyChannelTally(channelID ChannelID, scope string, t time.Time) string {
 	return fmt.Sprintf("C%d|%s@%s", channelID, scope, t.UTC().Format(time.DateOnly))
 }
 
+const sqlResolveStatusBySegment = `
+SELECT m.uuid, sg.channel_id, sg.external_identifier
+  FROM msgs_msgsegment sg
+  JOIN msgs_msg m ON m.id = sg.msg_id
+ WHERE (sg.channel_id, sg.external_identifier) IN (VALUES(:channel_id::int, :external_identifier))`
+
+// messages sent before segments were recorded can only be found by the external identifier of their first part
 const sqlResolveStatusByExternalIdentifier = `
 SELECT uuid, channel_id, external_identifier
   FROM msgs_msg
@@ -285,6 +335,7 @@ func resolveStatusUpdateByExternalIdentifier(ctx context.Context, rt *runtime.Ru
 	if err != nil {
 		// log error but we continue and try to get ids from the database
 		slog.Error("error looking up sent message ids in valkey", "error", err)
+		cachedUUIDs = make([]string, len(statuses))
 	}
 
 	// collect the statuses that couldn't be resolved from cache, update the ones that could
@@ -301,42 +352,69 @@ func resolveStatusUpdateByExternalIdentifier(ctx context.Context, rt *runtime.Ru
 		return nil
 	}
 
-	// create a mapping of channel id + external id -> status
-	type ext struct {
-		channelID  ChannelID
-		externalID string
-	}
-	statusesByExt := make(map[ext]*StatusUpdate, len(notInCache))
-	for _, s := range statuses {
-		statusesByExt[ext{s.ChannelID_, s.ExternalIdentifier_}] = s
-	}
-
-	sql, params, err := dbutil.BulkSQL(rt.DB, sqlResolveStatusByExternalIdentifier, notInCache)
+	notInCache, err = resolveStatusUpdatesByQuery(ctx, rt, sqlResolveStatusBySegment, notInCache)
 	if err != nil {
 		return err
+	}
+	if len(notInCache) == 0 {
+		return nil
+	}
+
+	_, err = resolveStatusUpdatesByQuery(ctx, rt, sqlResolveStatusByExternalIdentifier, notInCache)
+	return err
+}
+
+// sets msg UUIDs on the given statuses from a query which looks them up by channel and external ID, returning those
+// that it didn't find
+func resolveStatusUpdatesByQuery(ctx context.Context, rt *runtime.Runtime, query string, statuses []*StatusUpdate) ([]*StatusUpdate, error) {
+	// create a mapping of channel id + external id -> statuses
+	statusesByExt := make(map[segmentKey][]*StatusUpdate, len(statuses))
+	for _, s := range statuses {
+		k := segmentKey{s.ChannelID_, s.ExternalIdentifier_}
+		statusesByExt[k] = append(statusesByExt[k], s)
+	}
+
+	sql, params, err := dbutil.BulkSQL(rt.DB, query, statuses)
+	if err != nil {
+		return nil, err
 	}
 
 	rows, err := rt.DB.QueryContext(ctx, sql, params...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
 
 	var msgUUID MsgUUID
-	var channelID ChannelID
-	var externalID string
+	var k segmentKey
 
 	for rows.Next() {
-		if err := rows.Scan(&msgUUID, &channelID, &externalID); err != nil {
-			return fmt.Errorf("error scanning rows: %w", err)
+		if err := rows.Scan(&msgUUID, &k.channelID, &k.externalID); err != nil {
+			return nil, fmt.Errorf("error scanning rows: %w", err)
 		}
 
-		// find the status with this channel ID and external ID and update its msg UUID
-		s := statusesByExt[ext{channelID, externalID}]
-		s.MsgUUID_ = msgUUID
+		// find the statuses with this channel ID and external ID and update their msg UUID
+		for _, s := range statusesByExt[k] {
+			s.MsgUUID_ = msgUUID
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
-	return rows.Err()
+	unresolved := make([]*StatusUpdate, 0, len(statuses))
+	for _, s := range statuses {
+		if s.MsgUUID_ == "" {
+			unresolved = append(unresolved, s)
+		}
+	}
+	return unresolved, nil
+}
+
+// identifies a segment, i.e. a part of an outgoing message
+type segmentKey struct {
+	channelID  ChannelID
+	externalID string
 }
 
 // the expression which computes the new status of a message from its current status and the one being written. It's
@@ -386,6 +464,8 @@ const maxMsgLogUUIDs = 25
 // references, so postgres can apply them as heap-only tuple updates without touching any index at all. Keep it that
 // way: an assignment that writes an unchanged value doesn't count, but one that changes an indexed column - folder,
 // external_identifier, next_attempt - after a message is wired would cost every status update on the table.
+//
+// An update with no log UUID is a report already logged on its segment, so it's only written if it changes the message.
 var sqlUpdateMsgByUUID = fmt.Sprintf(`
 UPDATE msgs_msg SET 
 	status = %[1]s,
@@ -400,20 +480,178 @@ UPDATE msgs_msg SET
 	sent_on = CASE WHEN (%[1]s) IN ('W', 'S', 'D', 'R') THEN COALESCE(msgs_msg.sent_on, NOW()) ELSE NULL END,
 	external_identifier = CASE WHEN s.external_identifier != '' THEN s.external_identifier ELSE msgs_msg.external_identifier END,
 	modified_on = NOW(),
-	log_uuids = array_append(msgs_msg.log_uuids, s.log_uuid)
+	log_uuids = CASE WHEN s.log_uuid IS NULL THEN msgs_msg.log_uuids ELSE array_append(msgs_msg.log_uuids, s.log_uuid) END
     FROM 
-        (VALUES(:msg_uuid::uuid, :channel_id::int, :status, :external_identifier, :log_uuid::uuid)) AS s(msg_uuid, channel_id, status, external_identifier, log_uuid),
+        (VALUES(:msg_uuid::uuid, :channel_id::int, :status, :external_identifier, NULLIF(:log_uuid, '')::uuid)) AS s(msg_uuid, channel_id, status, external_identifier, log_uuid),
         contacts_contact c,
         msgs_msg old
     WHERE msgs_msg.uuid = s.msg_uuid AND msgs_msg.channel_id = s.channel_id AND msgs_msg.direction = 'O' AND c.id = msgs_msg.contact_id AND old.id = msgs_msg.id
-      AND (COALESCE(cardinality(msgs_msg.log_uuids), 0) < %[3]d OR (%[1]s) != msgs_msg.status OR %[2]s)
+      AND ((s.log_uuid IS NOT NULL AND COALESCE(cardinality(msgs_msg.log_uuids), 0) < %[3]d) OR (%[1]s) != msgs_msg.status OR %[2]s)
 RETURNING msgs_msg.uuid AS msg_uuid, msgs_msg.status AS msg_status, msgs_msg.failed_reason, c.id AS contact_id, c.uuid AS contact_uuid, msgs_msg.org_id, msgs_msg.channel_id, msgs_msg.created_on AS msg_created_on, msgs_msg.status IS DISTINCT FROM old.status AS changed`, sqlNewMsgStatus, sqlIsErrorAttempt, maxMsgLogUUIDs)
+
+// inserts a wired segment for each part of a message the sender sent - a part which a provider report got to first
+// keeps the status it reported - and deletes the message's segments from earlier send attempts, which would otherwise
+// hold back or fail a message that has since been sent in full
+const sqlInsertSentSegments = `
+WITH s(msg_uuid, channel_id, external_identifier) AS (
+    VALUES(:msg_uuid::uuid, :channel_id::int, :external_identifier)
+), sm AS (
+    SELECT s.channel_id, s.external_identifier, m.id AS msg_id
+      FROM s JOIN msgs_msg m ON m.uuid = s.msg_uuid AND m.channel_id = s.channel_id AND m.direction = 'O'
+), stale AS (
+    DELETE FROM msgs_msgsegment d
+     WHERE d.msg_id IN (SELECT msg_id FROM sm) AND (d.channel_id, d.external_identifier) NOT IN (SELECT channel_id, external_identifier FROM sm)
+)
+INSERT INTO msgs_msgsegment(channel_id, external_identifier, msg_id, status)
+     SELECT channel_id, external_identifier, msg_id, 'W' FROM sm
+ON CONFLICT DO NOTHING`
+
+// the status of a segment moves forward like a message's (see sqlNewMsgStatus), but without errored attempts
+const sqlNewSegmentStatus = `CASE
+		WHEN sg.status IN ('F', 'R') THEN sg.status
+		WHEN sg.status = 'D' AND EXCLUDED.status NOT IN ('R', 'F') THEN 'D'
+		WHEN sg.status = 'S' AND EXCLUDED.status = 'W' THEN 'S'
+		ELSE EXCLUDED.status
+		END`
+
+// locks the messages of a round with segment reports, so that reports on different parts of the same message, written
+// concurrently, can't each derive its status without seeing the others. Every message the round updates is locked up
+// front, in id order, so that concurrent rounds can't lock them in opposite orders and deadlock. NO KEY UPDATE is what
+// the update itself takes, and unlike UPDATE it doesn't block the key share lock that inserting a segment takes on its
+// message.
+const sqlLockRoundMsgs = `
+SELECT m.id FROM msgs_msg m
+ WHERE m.uuid IN (SELECT s.msg_uuid FROM (VALUES(:msg_uuid::uuid)) AS s(msg_uuid))
+ ORDER BY m.id
+   FOR NO KEY UPDATE`
+
+// writes provider reports to their segments, creating any the sender hasn't yet, and returns for each the status of
+// its message derived from all of its segments: failed if any part failed, otherwise the least advanced of them, so a
+// message is only delivered once every part is. Like messages, a segment past the log cap only takes reports that
+// change it, and a report that isn't written isn't returned. Reading the table within the statement sees it as it was
+// before the insert, so the segments being written are taken from what the insert returns instead - and as it was
+// once the messages were locked, so it includes every other part written before.
+var sqlWriteSegmentReports = fmt.Sprintf(`
+WITH s(msg_uuid, channel_id, external_identifier, status, log_uuid) AS (
+    VALUES(:msg_uuid::uuid, :channel_id::int, :external_identifier, :status, :log_uuid::uuid)
+), written AS (
+    INSERT INTO msgs_msgsegment AS sg (channel_id, external_identifier, msg_id, status, log_uuids)
+         SELECT s.channel_id, s.external_identifier, m.id, s.status, ARRAY[s.log_uuid]
+           FROM s JOIN msgs_msg m ON m.uuid = s.msg_uuid AND m.channel_id = s.channel_id AND m.direction = 'O'
+    ON CONFLICT (channel_id, external_identifier) DO UPDATE SET
+        status = %[1]s,
+        log_uuids = array_append(sg.log_uuids, EXCLUDED.log_uuids[1])
+      WHERE COALESCE(cardinality(sg.log_uuids), 0) < %[2]d OR (%[1]s) != sg.status
+    RETURNING sg.channel_id, sg.external_identifier, sg.msg_id, sg.status
+), segments AS (
+    SELECT msg_id, status FROM written
+     UNION ALL
+    SELECT o.msg_id, o.status FROM msgs_msgsegment o
+     WHERE o.msg_id IN (SELECT msg_id FROM written) AND (o.channel_id, o.external_identifier) NOT IN (SELECT channel_id, external_identifier FROM written)
+)
+    SELECT w.channel_id, w.external_identifier, CASE 
+           WHEN bool_or(a.status = 'F') THEN 'F' 
+           ELSE COALESCE((ARRAY['W', 'S', 'D', 'R'])[min(array_position(ARRAY['W', 'S', 'D', 'R']::varchar[], a.status))], 'W') 
+           END AS msg_status
+      FROM written w
+      JOIN segments a ON a.msg_id = w.msg_id
+  GROUP BY w.channel_id, w.external_identifier`, sqlNewSegmentStatus, maxMsgLogUUIDs)
+
+// a part of a message the sender sent, to be recorded as a segment
+type sentSegment struct {
+	MsgUUID    MsgUUID   `db:"msg_uuid"`
+	ChannelID  ChannelID `db:"channel_id"`
+	ExternalID string    `db:"external_identifier"`
+}
+
+// records the segments of the messages the sender sent in a batch. They're written ahead of the batch's rounds so that
+// reports in the same batch see every part of their message.
+func writeSentSegments(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) error {
+	sent := make([]*sentSegment, 0)
+	for _, s := range statuses {
+		if s.Status_ == MsgStatusWired {
+			for _, extID := range s.SentExternalIDs_ {
+				sent = append(sent, &sentSegment{MsgUUID: s.MsgUUID_, ChannelID: s.ChannelID_, ExternalID: extID})
+			}
+		}
+	}
+	if len(sent) == 0 {
+		return nil
+	}
+	if err := dbutil.BulkQuery(ctx, rt.DB, sqlInsertSentSegments, sent); err != nil {
+		return fmt.Errorf("error inserting sent segments: %w", err)
+	}
+	return nil
+}
+
+// writes the segment reports in a set of status updates, containing at most one per message, and returns the updates
+// to be written to their messages. Segment reports are replaced by updates of their messages to the status derived
+// from their segments, with their logs only recorded on the segments, and dropped if they weren't written. Must be
+// called in the transaction which updates the messages, as it locks them.
+func writeSegmentReports(ctx context.Context, rt *runtime.Runtime, tx *sqlx.Tx, statuses []*StatusUpdate) ([]*StatusUpdate, error) {
+	reports := make([]*StatusUpdate, 0)
+	for _, s := range statuses {
+		if s.isSegmentReport() {
+			reports = append(reports, s)
+		}
+	}
+
+	query, args, err := dbutil.BulkSQL(rt.DB, sqlLockRoundMsgs, statuses)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		return nil, fmt.Errorf("error locking messages of round: %w", err)
+	}
+
+	query, args, err = dbutil.BulkSQL(rt.DB, sqlWriteSegmentReports, reports)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("error writing segment reports: %w", err)
+	}
+	defer rows.Close()
+
+	derived := make(map[segmentKey]MsgStatus, len(reports))
+	for rows.Next() {
+		var k segmentKey
+		var status MsgStatus
+		if err := rows.Scan(&k.channelID, &k.externalID, &status); err != nil {
+			return nil, fmt.Errorf("error scanning derived status: %w", err)
+		}
+		derived[k] = status
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error reading derived statuses: %w", err)
+	}
+
+	msgUpdates := make([]*StatusUpdate, 0, len(statuses))
+	for _, s := range statuses {
+		if !s.isSegmentReport() {
+			msgUpdates = append(msgUpdates, s)
+		} else if status, ok := derived[segmentKey{s.ChannelID_, s.ExternalIdentifier_}]; ok {
+			// a copy, as the original is retried as it is if the batch fails
+			u := *s
+			u.Status_ = status
+			u.ExternalIdentifier_ = "" // the message keeps the external ID of its first part
+			u.LogUUID = ""
+			msgUpdates = append(msgUpdates, &u)
+		}
+	}
+	return msgUpdates, nil
+}
 
 // WriteStatusUpdates writes the given status updates to the database and returns the resulting changes in message
 // status. Updates which don't change a message's status - because it's already moved past them - aren't returned.
 func WriteStatusUpdates(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) ([]*StatusChange, error) {
 	changes := make([]*StatusChange, 0, len(statuses))
 	newURNs := make([]*contactNewURNs, 0)
+
+	if err := writeSentSegments(ctx, rt, statuses); err != nil {
+		return nil, err
+	}
 
 	// a single bulk update can only apply one update per message - postgres silently drops the others - so updates for
 	// the same message are written in successive rounds, each holding at most one per message, in the order queued
@@ -452,16 +690,49 @@ func WriteStatusUpdates(ctx context.Context, rt *runtime.Runtime, statuses []*St
 	return changes, nil
 }
 
-// writes a set of status updates, containing at most one per message, as a single bulk update. Returns the changes
-// in message status, and the URNs reported by statuses that were written, resolved to the messages' contacts.
+// writes a set of status updates, containing at most one per message. Returns the changes in message status, and the
+// URNs reported by statuses that were written, resolved to the messages' contacts. Segment reports are written in the
+// same transaction as their messages, so a failure can't leave a segment updated but not its message.
 func writeStatusUpdateRound(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) ([]*StatusChange, []*contactNewURNs, error) {
+	if !slices.ContainsFunc(statuses, (*StatusUpdate).isSegmentReport) {
+		return updateMsgStatuses(ctx, rt, rt.DB, statuses)
+	}
+
+	tx, err := rt.DB.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("error beginning transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	statuses, err = writeSegmentReports(ctx, rt, tx, statuses)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	changes, newURNs, err := updateMsgStatuses(ctx, rt, tx, statuses)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, nil, fmt.Errorf("error committing status updates: %w", err)
+	}
+	return changes, newURNs, nil
+}
+
+// writes status updates, containing at most one per message, to their messages as a single bulk update
+func updateMsgStatuses(ctx context.Context, rt *runtime.Runtime, db sqlx.QueryerContext, statuses []*StatusUpdate) ([]*StatusChange, []*contactNewURNs, error) {
+	if len(statuses) == 0 {
+		return nil, nil, nil
+	}
+
 	// rewrite query as a bulk operation
 	query, args, err := dbutil.BulkSQL(rt.DB, sqlUpdateMsgByUUID, statuses)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	rows, err := rt.DB.QueryxContext(ctx, query, args...)
+	rows, err := db.QueryxContext(ctx, query, args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("error writing statuses in bulk: %w", err)
 	}
