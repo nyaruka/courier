@@ -313,10 +313,7 @@ func (w *Sender) sendByHandler(ctx context.Context, h channels.Handler, m *model
 
 	status := models.NewStatusUpdate(m.Channel(), m.UUID(), models.MsgStatusWired, clog)
 
-	// fow now we can only store one external id per message
-	if len(res.ExternalIDs()) > 0 {
-		status.SetExternalIdentifier(res.ExternalIDs()[0])
-	}
+	status.SetSentExternalIDs(res.ExternalIDs())
 
 	var serr *channels.SendError
 	notSent := false

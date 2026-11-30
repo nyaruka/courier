@@ -688,3 +688,131 @@ func TestFailedMsgTallies(t *testing.T) {
 		"C11|text:failed@2026-11-04": "1",
 	})
 }
+
+func TestWriteStatusUpdatesSegments(t *testing.T) {
+	ctx, rt := testsuite.Runtime(t)
+
+	defer testsuite.ResetDB(t, rt)
+	defer testsuite.ResetValkey(t, rt)
+
+	kn, err := models.GetChannel(ctx, "KN", "dbc126ed-66bc-4e28-b67b-81dc3327c95d")
+	assert.NoError(t, err)
+
+	const msg1 = models.MsgUUID("0199df0f-9f82-7689-b02d-f34105991321")
+	const msg2 = models.MsgUUID("019bb29e-b2c6-7e5f-b980-ccb3e9e21fbc")
+
+	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', external_identifier = NULL, log_uuids = '{}' WHERE direction = 'O'`)
+
+	writeStatus := func(s *models.StatusUpdate) {
+		assert.NoError(t, models.WriteStatusUpdate(ctx, rt, s))
+		models.FlushStatusWriter()
+	}
+	sent := func(msgUUID models.MsgUUID, extIDs ...string) {
+		clog := models.NewChannelLog(models.ChannelLogTypeMsgSend, kn, nil, nil)
+		s := models.NewStatusUpdate(kn, msgUUID, models.MsgStatusWired, clog)
+		s.SetSentExternalIDs(extIDs)
+		writeStatus(s)
+	}
+	report := func(extID string, status models.MsgStatus) {
+		clog := models.NewChannelLog(models.ChannelLogTypeMsgStatus, kn, nil, nil)
+		writeStatus(models.NewStatusUpdateByExternalID(kn, extID, status, clog))
+	}
+	assertSegments := func(msgUUID models.MsgUUID, expected map[string]any) {
+		t.Helper()
+		assertdb.Query(t, rt.DB, `SELECT sg.external_identifier, sg.status FROM msgs_msgsegment sg JOIN msgs_msg m ON m.id = sg.msg_id WHERE m.uuid = $1`, msgUUID).Map(expected)
+	}
+	assertMsg := func(msgUUID models.MsgUUID, status, externalID string, logs int) {
+		t.Helper()
+		assertdb.Query(t, rt.DB, `SELECT status, external_identifier, cardinality(log_uuids) AS logs FROM msgs_msg WHERE uuid = $1`, msgUUID).
+			Columns(map[string]any{"status": status, "external_identifier": externalID, "logs": int64(logs)})
+	}
+
+	// a multi-part send records a segment for each distinct external ID, and the msg keeps the first
+	sent(msg1, "p1", "p2", "p2", "p3")
+	assertSegments(msg1, map[string]any{"p1": "W", "p2": "W", "p3": "W"})
+	assertMsg(msg1, "W", "p1", 1)
+
+	// a single part send records just the one
+	sent(msg2, "q1")
+	assertSegments(msg2, map[string]any{"q1": "W"})
+
+	// a report on a later part is resolved, and recorded on that segment rather than the msg
+	report("p2", models.MsgStatusSent)
+	assertSegments(msg1, map[string]any{"p1": "W", "p2": "S", "p3": "W"})
+	assertMsg(msg1, "W", "p1", 1)
+	assertdb.Query(t, rt.DB, `SELECT cardinality(log_uuids) FROM msgs_msgsegment WHERE external_identifier = 'p2'`).Returns(int64(1))
+
+	// the msg only moves on once every part has
+	report("p1", models.MsgStatusSent)
+	assertMsg(msg1, "W", "p1", 1)
+	report("p3", models.MsgStatusDelivered)
+	assertMsg(msg1, "S", "p1", 1)
+
+	// delivery of some parts doesn't deliver the msg
+	report("p1", models.MsgStatusDelivered)
+	assertSegments(msg1, map[string]any{"p1": "D", "p2": "S", "p3": "D"})
+	assertMsg(msg1, "S", "p1", 1)
+
+	// segments only move forward
+	report("p1", models.MsgStatusSent)
+	assertSegments(msg1, map[string]any{"p1": "D", "p2": "S", "p3": "D"})
+
+	report("p2", models.MsgStatusDelivered)
+	assertMsg(msg1, "D", "p1", 1)
+
+	// a failed part fails the msg, even when the others are delivered
+	report("p3", models.MsgStatusFailed)
+	assertSegments(msg1, map[string]any{"p1": "D", "p2": "D", "p3": "F"})
+	assertdb.Query(t, rt.DB, `SELECT status, folder FROM msgs_msg WHERE uuid = $1`, msg1).Columns(map[string]any{"status": "F", "folder": "X"})
+
+	// once the valkey cache is gone, segments are still resolved from the database
+	testsuite.ResetValkey(t, rt)
+	report("q1", models.MsgStatusDelivered)
+	assertSegments(msg2, map[string]any{"q1": "D"})
+	assertMsg(msg2, "D", "q1", 1)
+
+	// a msg sent before segments were recorded is resolved by its own external ID, and gets a segment for it
+	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'W', external_identifier = 'old1' WHERE id = 10001`)
+	report("old1", models.MsgStatusDelivered)
+	assertdb.Query(t, rt.DB, `SELECT status, external_identifier FROM msgs_msg WHERE id = 10001`).Columns(map[string]any{"status": "D", "external_identifier": "old1"})
+	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment WHERE msg_id = 10001`).Map(map[string]any{"old1": "D"})
+
+	// a report for an unknown external ID writes nothing
+	report("xxx", models.MsgStatusDelivered)
+	assertdb.Query(t, rt.DB, `SELECT count(*) FROM msgs_msgsegment WHERE external_identifier = 'xxx'`).Returns(0)
+}
+
+func TestWriteStatusUpdatesSegmentReportsSameBatch(t *testing.T) {
+	ctx, rt := testsuite.Runtime(t)
+
+	defer testsuite.ResetDB(t, rt)
+
+	const msgUUID = models.MsgUUID("0199df0f-9f82-7689-b02d-f34105991321")
+
+	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', external_identifier = NULL, log_uuids = '{}' WHERE uuid = $1`, msgUUID)
+
+	newStatus := func(status models.MsgStatus, extID string, logUUID svclogs.UUID) *models.StatusUpdate {
+		return &models.StatusUpdate{ChannelUUID_: "dbc126ed-66bc-4e28-b67b-81dc3327c95d", ChannelID_: 10, MsgUUID_: msgUUID, Status_: status, ExternalIdentifier_: extID, LogUUID: logUUID, ByExternalID_: extID != ""}
+	}
+	sent := newStatus(models.MsgStatusWired, "", "019a6e53-e1e8-7df7-a264-ce2372824e1d")
+	sent.SetSentExternalIDs([]string{"p1", "p2"})
+
+	// a report on the first part overtakes the sender's write, and reports on both parts land in the same batch
+	changes, err := models.WriteStatusUpdates(ctx, rt, []*models.StatusUpdate{
+		newStatus(models.MsgStatusDelivered, "p1", "019a6e54-671f-789a-bbb1-31cddd66c681"),
+		sent,
+		newStatus(models.MsgStatusDelivered, "p2", "019a6e54-671f-789a-bbb1-31cddd66c682"),
+	})
+	assert.NoError(t, err)
+
+	// the first report found only its own segment so delivered the msg early, which it stays
+	statuses := make([]models.MsgStatus, len(changes))
+	for i, c := range changes {
+		statuses[i] = c.MsgStatus
+	}
+	assert.Equal(t, []models.MsgStatus{"D"}, statuses)
+
+	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(map[string]any{"p1": "D", "p2": "D"})
+	assertdb.Query(t, rt.DB, `SELECT status, external_identifier, array_to_string(log_uuids, ',') AS logs FROM msgs_msg WHERE uuid = $1`, msgUUID).
+		Columns(map[string]any{"status": "D", "external_identifier": "p1", "logs": "019a6e53-e1e8-7df7-a264-ce2372824e1d"})
+}

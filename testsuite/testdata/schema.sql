@@ -132,6 +132,17 @@ CREATE TABLE msgs_msg (
     external_identifier character varying(255)
 );
 
+DROP TABLE IF EXISTS msgs_msgsegment CASCADE;
+CREATE TABLE msgs_msgsegment (
+    channel_id integer NOT NULL,
+    external_identifier character varying(255) NOT NULL,
+    status character varying(1) NOT NULL,
+    msg_id bigint NOT NULL REFERENCES msgs_msg(id) ON DELETE CASCADE,
+    log_uuids uuid[] NULL,
+    PRIMARY KEY (channel_id, external_identifier)
+);
+CREATE INDEX msgs_msgsegment_msg_id ON msgs_msgsegment(msg_id);
+
 DROP TABLE IF EXISTS channels_channelevent CASCADE;
 CREATE TABLE channels_channelevent (
     id bigserial primary key,

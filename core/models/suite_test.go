@@ -499,7 +499,9 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	ts.Equal(null.String("X"), m.Folder)
 	ts.True(m.ModifiedOn.After(now))
 	ts.Nil(m.SentOn)
-	ts.Equal([]string{string(clog5.UUID)}, []string(m.LogUUIDs))
+	ts.Equal([]string(nil), []string(m.LogUUIDs)) // reports by external ID are logged on the segment instead
+	assertdb.Query(ts.T(), ts.rt.DB, `SELECT status, array_to_string(log_uuids, ',') AS logs FROM msgs_msgsegment WHERE external_identifier = 'ext1'`).
+		Columns(map[string]any{"status": "F", "logs": string(clog5.UUID)})
 
 	history = getHistoryItems()
 	ts.Len(history, 1)
@@ -515,11 +517,13 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	ts.Equal(models.MsgStatusFailed, m.Status)
 	ts.Equal(null.String("X"), m.Folder)
 	ts.Nil(m.SentOn)
-	ts.Equal([]string{string(clog5.UUID), string(clog6.UUID)}, []string(m.LogUUIDs))
+	assertdb.Query(ts.T(), ts.rt.DB, `SELECT status, array_to_string(log_uuids, ',') AS logs FROM msgs_msgsegment WHERE external_identifier = 'ext1'`).
+		Columns(map[string]any{"status": "F", "logs": string(clog5.UUID) + "," + string(clog6.UUID)})
 	ts.Len(getHistoryItems(), 0)
 
-	// put test message back into queued state
+	// put test message back into queued state, without the segment that failed it, as a resend would
 	ts.rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', sent_on = NULL WHERE id = $1`, 10000)
+	ts.rt.DB.MustExec(`DELETE FROM msgs_msgsegment WHERE msg_id = $1`, 10000)
 
 	now = time.Now().In(time.UTC)
 	time.Sleep(2 * time.Millisecond)
@@ -674,6 +678,7 @@ func (ts *ModelsTestSuite) TestSentExternalIDCaching() {
 
 	// mimic a delay in that status being written by reverting the db changes
 	ts.rt.DB.MustExec(`UPDATE msgs_msg SET status = 'W', external_identifier = NULL WHERE id = 10000`)
+	ts.rt.DB.MustExec(`DELETE FROM msgs_msgsegment WHERE msg_id = 10000`)
 
 	// create a callback status update which only has external id
 	status2 := models.NewStatusUpdateByExternalID(channel, "ex457", models.MsgStatusDelivered, clog)
