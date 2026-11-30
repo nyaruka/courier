@@ -514,13 +514,16 @@ const sqlNewSegmentStatus = `CASE
 		ELSE EXCLUDED.status
 		END`
 
-// locks the messages of a round's segment reports, so that reports on different parts of the same message, written
-// concurrently, can't each derive its status without seeing the others. Locked in a consistent order to not deadlock.
-const sqlLockSegmentReportMsgs = `
+// locks the messages of a round with segment reports, so that reports on different parts of the same message, written
+// concurrently, can't each derive its status without seeing the others. Every message the round updates is locked up
+// front, in id order, so that concurrent rounds can't lock them in opposite orders and deadlock. NO KEY UPDATE is what
+// the update itself takes, and unlike UPDATE it doesn't block the key share lock that inserting a segment takes on its
+// message.
+const sqlLockRoundMsgs = `
 SELECT m.id FROM msgs_msg m
  WHERE m.uuid IN (SELECT s.msg_uuid FROM (VALUES(:msg_uuid::uuid)) AS s(msg_uuid))
  ORDER BY m.id
-   FOR UPDATE`
+   FOR NO KEY UPDATE`
 
 // writes provider reports to their segments, creating any the sender hasn't yet, and returns for each the status of
 // its message derived from all of its segments: failed if any part failed, otherwise the least advanced of them, so a
@@ -593,12 +596,12 @@ func writeSegmentReports(ctx context.Context, rt *runtime.Runtime, tx *sqlx.Tx, 
 		}
 	}
 
-	query, args, err := dbutil.BulkSQL(rt.DB, sqlLockSegmentReportMsgs, reports)
+	query, args, err := dbutil.BulkSQL(rt.DB, sqlLockRoundMsgs, statuses)
 	if err != nil {
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
-		return nil, fmt.Errorf("error locking messages of segment reports: %w", err)
+		return nil, fmt.Errorf("error locking messages of round: %w", err)
 	}
 
 	query, args, err = dbutil.BulkSQL(rt.DB, sqlWriteSegmentReports, reports)
