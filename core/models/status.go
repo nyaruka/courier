@@ -37,8 +37,8 @@ type StatusUpdate struct {
 	// own update, which records a segment for each
 	SentExternalIDs_ []string `json:"sent_external_ids,omitempty" db:"-"`
 
-	// whether this update was keyed by external ID, i.e. is a provider's report on one part of the message - serialized
-	// so it isn't lost when an update whose msg UUID has been resolved is spooled
+	// whether this update is a provider's report on the part of the message identified by ExternalIdentifier_, whether
+	// keyed by that ID or by msg UUID (see WithPartID) - serialized so it isn't lost when the update is spooled
 	ByExternalID_ bool `json:"by_external_id,omitempty" db:"-"`
 }
 
@@ -70,8 +70,8 @@ func (s *StatusUpdate) SetSentExternalIDs(ids []string) {
 	}
 }
 
-// whether this is a provider's report on one part of a message, keyed by that part's external ID, which is recorded on
-// the part's segment, with the message taking the status of all its segments. Errored reports bypass segments so that
+// whether this is a provider's report on one part of a message, identified by that part's external ID, which is recorded
+// on the part's segment, with the message taking the status of all its segments. Errored reports bypass segments so that
 // they keep their message level retry semantics.
 func (s *StatusUpdate) isSegmentReport() bool {
 	return s.ByExternalID_ && s.ExternalIdentifier_ != "" && segmentStatuses[s.Status_]
@@ -79,6 +79,14 @@ func (s *StatusUpdate) isSegmentReport() bool {
 
 var segmentStatuses = map[MsgStatus]bool{
 	MsgStatusWired: true, MsgStatusSent: true, MsgStatusDelivered: true, MsgStatusRead: true, MsgStatusFailed: true,
+}
+
+// WithPartID identifies the part of the message that a report keyed by msg UUID is about, by the external ID the
+// provider gave it, so that the report is recorded on that part's segment like a report keyed by external ID
+func (s *StatusUpdate) WithPartID(externalID string) *StatusUpdate {
+	s.ExternalIdentifier_ = externalID
+	s.ByExternalID_ = externalID != ""
+	return s
 }
 
 // WithOtherURN adds a URN the provider reported for the recipient, to be added to their contact when this status
@@ -724,6 +732,16 @@ func writeStatusUpdateRound(ctx context.Context, rt *runtime.Runtime, statuses [
 func updateMsgStatuses(ctx context.Context, rt *runtime.Runtime, db sqlx.QueryerContext, statuses []*StatusUpdate) ([]*StatusChange, []*contactNewURNs, error) {
 	if len(statuses) == 0 {
 		return nil, nil, nil
+	}
+
+	// a report on one part of a message, such as an errored one which doesn't go via its segment, mustn't replace the
+	// message's external ID, which is that of its first part
+	for i, s := range statuses {
+		if s.ByExternalID_ && s.ExternalIdentifier_ != "" {
+			u := *s
+			u.ExternalIdentifier_ = ""
+			statuses[i] = &u
+		}
 	}
 
 	// rewrite query as a bulk operation

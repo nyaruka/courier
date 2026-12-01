@@ -823,3 +823,49 @@ func TestWriteStatusUpdatesSegmentReportsSameBatch(t *testing.T) {
 	assertdb.Query(t, rt.DB, `SELECT status, external_identifier, array_to_string(log_uuids, ',') AS logs FROM msgs_msg WHERE uuid = $1`, msgUUID).
 		Columns(map[string]any{"status": "D", "external_identifier": "p1", "logs": "019a6e53-e1e8-7df7-a264-ce2372824e1d"})
 }
+
+func TestWriteStatusUpdatesPartReportByUUID(t *testing.T) {
+	ctx, rt := testsuite.Runtime(t)
+
+	defer testsuite.ResetDB(t, rt)
+	defer testsuite.ResetValkey(t, rt)
+
+	kn, err := models.GetChannel(ctx, "KN", "dbc126ed-66bc-4e28-b67b-81dc3327c95d")
+	assert.NoError(t, err)
+
+	const msgUUID = models.MsgUUID("0199df0f-9f82-7689-b02d-f34105991321")
+
+	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', external_identifier = NULL, log_uuids = '{}' WHERE uuid = $1`, msgUUID)
+
+	write := func(s *models.StatusUpdate) {
+		assert.NoError(t, models.WriteStatusUpdate(ctx, rt, s))
+		models.FlushStatusWriter()
+	}
+	newClog := func() *models.ChannelLog { return models.NewChannelLog(models.ChannelLogTypeMsgStatus, kn, nil, nil) }
+
+	sent := models.NewStatusUpdate(kn, msgUUID, models.MsgStatusWired, newClog())
+	sent.SetSentExternalIDs([]string{"p1", "p2"})
+	write(sent)
+
+	// a report keyed by msg UUID which says which part it's about is recorded on that part's segment
+	write(models.NewStatusUpdate(kn, msgUUID, models.MsgStatusDelivered, newClog()).WithPartID("p2"))
+
+	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(map[string]any{"p1": "W", "p2": "D"})
+	assertdb.Query(t, rt.DB, `SELECT status, external_identifier, cardinality(log_uuids) AS logs FROM msgs_msg WHERE uuid = $1`, msgUUID).
+		Columns(map[string]any{"status": "W", "external_identifier": "p1", "logs": int64(1)})
+
+	write(models.NewStatusUpdate(kn, msgUUID, models.MsgStatusDelivered, newClog()).WithPartID("p1"))
+	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msgUUID).Returns("D")
+
+	// an errored report on a part goes to the msg, but doesn't replace its external ID
+	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'W' WHERE uuid = $1`, msgUUID)
+	write(models.NewStatusUpdate(kn, msgUUID, models.MsgStatusErrored, newClog()).WithPartID("p2"))
+	assertdb.Query(t, rt.DB, `SELECT status, external_identifier FROM msgs_msg WHERE uuid = $1`, msgUUID).
+		Columns(map[string]any{"status": "E", "external_identifier": "p1"})
+
+	// and one without a part ID keeps writing to the msg alone
+	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'W' WHERE uuid = $1`, msgUUID)
+	write(models.NewStatusUpdate(kn, msgUUID, models.MsgStatusSent, newClog()).WithPartID(""))
+	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msgUUID).Returns("S")
+	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(map[string]any{"p1": "D", "p2": "D"})
+}

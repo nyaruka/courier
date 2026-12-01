@@ -199,8 +199,8 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 
 	var status *models.StatusUpdate
 	if uuidString := r.URL.Query().Get("uuid"); uuids.Is(uuidString) {
-		// if the message UUID was passed explicitely, use that
-		status = models.NewStatusUpdate(channel, models.MsgUUID(uuidString), msgStatus, clog)
+		// if the message UUID was passed explicitely, use that, with the SID identifying which of its parts this is
+		status = models.NewStatusUpdate(channel, models.MsgUUID(uuidString), msgStatus, clog).WithPartID(form.MessageSID)
 	} else {
 		status = models.NewStatusUpdateByExternalID(channel, form.MessageSID, msgStatus, clog)
 	}
