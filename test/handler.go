@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/nyaruka/courier/v26/core/channels"
@@ -38,6 +39,11 @@ func (h *mockHandler) UseChannelRouteUUID() bool             { return true }
 func (h *mockHandler) StoreChannelLogs() bool                { return true }
 func (h *mockHandler) RedactValues(*models.Channel) []string { return []string{"sesame"} }
 
+// ReportsStatus declares that the provider reports on sent messages, unless the channel is configured not to
+func (h *mockHandler) ReportsStatus(ch *models.Channel) bool {
+	return ch.BoolConfigForKey("reports_status", true)
+}
+
 func (h *mockHandler) GetChannel(ctx context.Context, r *http.Request) (*models.Channel, error) {
 	return models.GetChannel(ctx, "MCK", "e4bb1578-29da-4fa5-a214-9da19dd24230")
 }
@@ -71,6 +77,13 @@ func (h *mockHandler) Send(ctx context.Context, msg *models.MsgOut, res *channel
 
 	if msg.Text() == "err:config" {
 		return channels.ErrChannelConfig
+	}
+
+	// a response header X-Ids: <id>,<id>... gives the external IDs of the message's parts
+	if ids := resp.Header.Get("X-Ids"); ids != "" {
+		for _, id := range strings.Split(ids, ",") {
+			res.AddExternalID(id)
+		}
 	}
 
 	return nil

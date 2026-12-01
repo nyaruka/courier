@@ -262,7 +262,8 @@
                     {
                         "type": "status",
                         "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
-                        "status": "S"
+                        "status": "S",
+                        "external_id": "019a06fa-467d-7786-b9cb-5b42177cd53f"
                     }
                 ]
             }
@@ -272,8 +273,10 @@
                 "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
                 "channel_id": 101,
                 "msg_uuid": "019a06fa-467d-7786-b9cb-5b42177cd53f",
+                "external_identifier": "019a06fa-467d-7786-b9cb-5b42177cd53f",
                 "status": "S",
-                "log_uuid": "019a9b16-99c8-7000-beac-d2a9322b5958"
+                "log_uuid": "019a9b16-99c8-7000-beac-d2a9322b5958",
+                "by_external_id": true
             }
         ],
         "log": {

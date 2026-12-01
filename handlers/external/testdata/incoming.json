@@ -383,7 +383,8 @@
                     {
                         "type": "status",
                         "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
-                        "status": "F"
+                        "status": "F",
+                        "external_id": "019a0719-ac96-7eb9-a837-cac215164834"
                     }
                 ]
             }
@@ -393,8 +394,10 @@
                 "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
                 "channel_id": 101,
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
+                "external_identifier": "019a0719-ac96-7eb9-a837-cac215164834",
                 "status": "F",
-                "log_uuid": "019ad424-0228-7000-952b-151632c35a86"
+                "log_uuid": "019ad424-0228-7000-952b-151632c35a86",
+                "by_external_id": true
             }
         ],
         "log": {
@@ -422,7 +425,8 @@
                     {
                         "type": "status",
                         "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
-                        "status": "S"
+                        "status": "S",
+                        "external_id": "019a0719-ac96-7eb9-a837-cac215164834"
                     }
                 ]
             }
@@ -432,8 +436,10 @@
                 "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
                 "channel_id": 101,
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
+                "external_identifier": "019a0719-ac96-7eb9-a837-cac215164834",
                 "status": "S",
-                "log_uuid": "019a624f-b048-7000-b88a-04e1e059d4ff"
+                "log_uuid": "019a624f-b048-7000-b88a-04e1e059d4ff",
+                "by_external_id": true
             }
         ],
         "log": {
@@ -453,7 +459,8 @@
                     {
                         "type": "status",
                         "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
-                        "status": "D"
+                        "status": "D",
+                        "external_id": "019a0719-ac96-7eb9-a837-cac215164834"
                     }
                 ]
             }
@@ -463,8 +470,10 @@
                 "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
                 "channel_id": 101,
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
+                "external_identifier": "019a0719-ac96-7eb9-a837-cac215164834",
                 "status": "D",
-                "log_uuid": "019b2f72-5648-7000-a7df-390823822520"
+                "log_uuid": "019b2f72-5648-7000-a7df-390823822520",
+                "by_external_id": true
             }
         ],
         "log": {
@@ -484,7 +493,8 @@
                     {
                         "type": "status",
                         "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
-                        "status": "D"
+                        "status": "D",
+                        "external_id": "019a0719-ac96-7eb9-a837-cac215164834"
                     }
                 ]
             }
@@ -494,8 +504,10 @@
                 "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
                 "channel_id": 101,
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
+                "external_identifier": "019a0719-ac96-7eb9-a837-cac215164834",
                 "status": "D",
-                "log_uuid": "019b1ff4-45c8-7000-9294-187f54f363bd"
+                "log_uuid": "019b1ff4-45c8-7000-9294-187f54f363bd",
+                "by_external_id": true
             }
         ],
         "log": {

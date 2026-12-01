@@ -30,6 +30,11 @@ type handler struct {
 	handlers.BaseHandler
 }
 
+// ReportsStatus declares that the provider reports on sent messages
+func (h *handler) ReportsStatus(*models.Channel) bool {
+	return true
+}
+
 func newHandler(rt *runtime.Runtime, r *channels.Routes) channels.Handler {
 	h := &handler{handlers.NewBaseHandler(rt, models.ChannelType("JS"), "Jasmin")}
 

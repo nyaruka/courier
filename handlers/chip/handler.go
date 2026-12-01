@@ -34,6 +34,11 @@ type handler struct {
 	handlers.BaseHandler
 }
 
+// ReportsStatus declares that the provider reports on sent messages
+func (h *handler) ReportsStatus(*models.Channel) bool {
+	return true
+}
+
 func newHandler(rt *runtime.Runtime, r *channels.Routes) channels.Handler {
 	// the transport is our own webchat service, so channel logs would only describe internal infrastructure and
 	// aren't stored for users
@@ -164,7 +169,7 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 	// channel, and message UUIDs are unguessable, so like any status callback the exposure is a leaked UUID
 	status := reportableStatuses[payload.Status]
 	for _, msgUUID := range payload.MsgUUIDs {
-		in.Status(models.NewStatusUpdate(channel, msgUUID, status, clog))
+		in.Status(models.NewStatusUpdate(channel, msgUUID, status, clog).AsSinglePart())
 	}
 	return nil
 }

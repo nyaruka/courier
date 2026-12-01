@@ -34,7 +34,7 @@ type StatusUpdate struct {
 	OtherURNs_ []urns.URN `json:"other_urns,omitempty" db:"-"`
 
 	// every distinct external ID the provider gave the parts of the message when it was sent - only set on the sender's
-	// own update, which records a segment for each
+	// own update, when the provider reports on them, and recorded as a segment each
 	SentExternalIDs_ []string `json:"sent_external_ids,omitempty" db:"-"`
 
 	// whether this update is a provider's report on the part of the message identified by ExternalIdentifier_, whether
@@ -56,9 +56,10 @@ func (s *StatusUpdate) OtherURNs() []urns.URN { return s.OtherURNs_ }
 
 func (s *StatusUpdate) SentExternalIDs() []string { return s.SentExternalIDs_ }
 
-// SetSentExternalIDs records the external IDs a send returned. Multi-part sends can return the same ID for several
-// parts, so they're deduped, and the first is kept as the message's own external identifier.
-func (s *StatusUpdate) SetSentExternalIDs(ids []string) {
+// SetSentExternalIDs records the external IDs a send returned, as segments if the provider will report on them.
+// Multi-part sends can return the same ID for several parts, so they're deduped, and the first is kept as the
+// message's own external identifier either way.
+func (s *StatusUpdate) SetSentExternalIDs(ids []string, asSegments bool) {
 	s.SentExternalIDs_ = nil
 	for _, id := range ids {
 		if id != "" && !slices.Contains(s.SentExternalIDs_, id) {
@@ -67,6 +68,9 @@ func (s *StatusUpdate) SetSentExternalIDs(ids []string) {
 	}
 	if len(s.SentExternalIDs_) > 0 {
 		s.ExternalIdentifier_ = s.SentExternalIDs_[0]
+	}
+	if !asSegments {
+		s.SentExternalIDs_ = nil
 	}
 }
 
@@ -89,6 +93,13 @@ func (s *StatusUpdate) WithPartID(externalID string) *StatusUpdate {
 	s.ExternalIdentifier_ = externalID
 	s.ByExternalID_ = externalID != ""
 	return s
+}
+
+// AsSinglePart is for a report keyed by msg UUID from a provider which reports on messages rather than their parts, and
+// records it on a single segment for the whole message, keyed by its UUID. That's only its sole segment if the send
+// returned no external IDs, so it's for handlers whose sends never do.
+func (s *StatusUpdate) AsSinglePart() *StatusUpdate {
+	return s.WithPartID(string(s.MsgUUID_))
 }
 
 // WithOtherURN adds a URN the provider reported for the recipient, to be added to their contact when this status

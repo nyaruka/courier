@@ -30,6 +30,11 @@ type handler struct {
 	handlers.BaseHandler
 }
 
+// ReportsStatus declares that the provider reports on sent messages
+func (h *handler) ReportsStatus(*models.Channel) bool {
+	return true
+}
+
 func newHandler(rt *runtime.Runtime, r *channels.Routes) channels.Handler {
 	h := &handler{handlers.NewBaseHandler(rt, models.ChannelType("HX"), "High Connection")}
 
@@ -105,7 +110,7 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 		return handlers.UnknownStatusError(statusMapping, form.Status)
 	}
 
-	status := models.NewStatusUpdate(channel, models.MsgUUID(form.RetID), msgStatus, clog)
+	status := models.NewStatusUpdate(channel, models.MsgUUID(form.RetID), msgStatus, clog).AsSinglePart()
 	in.Status(status)
 	return nil
 }

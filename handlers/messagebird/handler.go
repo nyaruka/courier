@@ -91,6 +91,11 @@ type handler struct {
 	validateSignatures bool
 }
 
+// ReportsStatus declares that the provider reports on sent messages
+func (h *handler) ReportsStatus(*models.Channel) bool {
+	return true
+}
+
 func newHandler(channelType models.ChannelType, name string, validateSignatures bool) channels.NewHandlerFunc {
 	return func(rt *runtime.Runtime, r *channels.Routes) channels.Handler {
 		h := &handler{handlers.NewBaseHandler(rt, channelType, name), validateSignatures}

@@ -313,7 +313,7 @@ func (w *Sender) sendByHandler(ctx context.Context, h channels.Handler, m *model
 
 	status := models.NewStatusUpdate(m.Channel(), m.UUID(), models.MsgStatusWired, clog)
 
-	status.SetSentExternalIDs(res.ExternalIDs())
+	status.SetSentExternalIDs(res.ExternalIDs(), h.ReportsStatus(m.Channel()))
 
 	var serr *channels.SendError
 	notSent := false
