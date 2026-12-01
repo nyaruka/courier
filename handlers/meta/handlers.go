@@ -83,6 +83,11 @@ type handler struct {
 	handlers.BaseHandler
 }
 
+// ReportsStatus declares that the provider reports on sent messages
+func (h *handler) ReportsStatus(*models.Channel) bool {
+	return true
+}
+
 // https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/components#notification-payload-object
 //
 //	{

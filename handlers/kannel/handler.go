@@ -48,6 +48,11 @@ type handler struct {
 	handlers.BaseHandler
 }
 
+// ReportsStatus declares that the provider reports on sent messages
+func (h *handler) ReportsStatus(*models.Channel) bool {
+	return true
+}
+
 func newHandler(rt *runtime.Runtime, r *channels.Routes) channels.Handler {
 	h := &handler{handlers.NewBaseHandler(rt, models.ChannelType("KN"), "Kannel")}
 
@@ -107,7 +112,7 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 		return channels.Ignore("ignoring sent report (message aready wired)")
 	}
 
-	status := models.NewStatusUpdate(channel, form.UUID, msgStatus, clog)
+	status := models.NewStatusUpdate(channel, form.UUID, msgStatus, clog).AsSinglePart()
 	in.Status(status)
 	return nil
 }

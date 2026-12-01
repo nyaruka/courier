@@ -38,6 +38,11 @@ type handler struct {
 	fetchTokenMutex sync.Mutex
 }
 
+// ReportsStatus declares that the provider reports on sent messages
+func (h *handler) ReportsStatus(*models.Channel) bool {
+	return true
+}
+
 func newHandler(rt *runtime.Runtime, r *channels.Routes) channels.Handler {
 	h := &handler{
 		BaseHandler:     handlers.NewBaseHandler(rt, models.ChannelType("MTN"), "MTN Developer Portal"),

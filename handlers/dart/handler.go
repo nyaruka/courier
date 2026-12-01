@@ -38,6 +38,11 @@ type handler struct {
 	handlers.BaseHandler
 }
 
+// ReportsStatus declares that the provider reports on sent messages
+func (h *handler) ReportsStatus(*models.Channel) bool {
+	return true
+}
+
 func newHandler(rt *runtime.Runtime, r *channels.Routes) channels.Handler {
 	h := &handler{handlers.NewBaseHandler(rt, models.ChannelType("DA"), "DartMedia")}
 	r.AddReceive(h, http.MethodGet, "receive", channels.ReceiveKindMsg, handlers.FormPayload(h.receiveMessage))
@@ -108,7 +113,7 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 		return fmt.Errorf("parsing failed: messageid '%s' is not a UUID", form.MessageID)
 	}
 
-	status := models.NewStatusUpdate(channel, models.MsgUUID(msgUUID), msgStatus, clog)
+	status := models.NewStatusUpdate(channel, models.MsgUUID(msgUUID), msgStatus, clog).AsSinglePart()
 	in.Status(status)
 	return nil
 }

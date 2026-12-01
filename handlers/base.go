@@ -108,6 +108,11 @@ func (h *BaseHandler) SendableEvents(*models.Channel) map[string]time.Duration {
 	return nil
 }
 
+// ReportsStatus declares that the provider doesn't report on sent messages - handlers whose providers do should override
+func (h *BaseHandler) ReportsStatus(*models.Channel) bool {
+	return false
+}
+
 // SendEvent is a stub for handlers that can't send events and shouldn't be reachable because
 // SendableEvents declares no support
 func (h *BaseHandler) SendEvent(ctx context.Context, ch *models.Channel, event events.Event, clog *models.ChannelLog) error {
