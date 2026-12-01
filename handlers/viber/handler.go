@@ -323,6 +323,7 @@ type mtPayload struct {
 type mtResponse struct {
 	Status        int    `json:"status"`
 	StatusMessage string `json:"status_message"`
+	MessageToken  int64  `json:"message_token"`
 }
 
 func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.SendResult, clog *models.ChannelLog) error {
@@ -429,6 +430,11 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 				errorMessage = "General error"
 			}
 			return channels.ErrFailedWithReason(strconv.Itoa(respPayload.Status), errorMessage)
+		}
+
+		// formatted as failed events report it
+		if respPayload.MessageToken != 0 {
+			res.AddExternalID(fmt.Sprintf("%d", respPayload.MessageToken))
 		}
 
 		keyboard = nil

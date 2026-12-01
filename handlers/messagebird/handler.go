@@ -126,7 +126,7 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 		if !uuids.Is(receivedStatus.Reference) {
 			slog.Error("error converting Messagebird status reference to UUID", "uuid", receivedStatus.Reference)
 		} else {
-			status = models.NewStatusUpdate(channel, models.MsgUUID(receivedStatus.Reference), msgStatus, clog)
+			status = models.NewStatusUpdate(channel, models.MsgUUID(receivedStatus.Reference), msgStatus, clog).WithPartID(receivedStatus.ID)
 		}
 	}
 
