@@ -568,6 +568,16 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	ts.Len(history, 1)
 	ts.Equal("evt#0199df0f-9f82-7689-b02d-f34105991321#sts#D", history[0].SK)
 
+	// a report keyed only by msg UUID, as the sender's own are, still writes to the msg, and can skip wired
+	ts.rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', sent_on = NULL WHERE id = $1`, 10001)
+	updateStatusByUUID("0199df10-10dc-7e6e-834b-3d959ece93b2", models.MsgStatusDelivered, "")
+
+	m = testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df10-10dc-7e6e-834b-3d959ece93b2")
+	ts.Equal(models.MsgStatusDelivered, m.Status)
+	ts.Equal(null.String("S"), m.Folder)
+	ts.NotNil(m.SentOn)
+	getHistoryItems()
+
 	// errored reports still go to the msg, to schedule its retries
 	now = time.Now().In(time.UTC)
 	time.Sleep(2 * time.Millisecond)

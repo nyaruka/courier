@@ -967,6 +967,16 @@ func TestWriteStatusUpdatesPartReportByUUID(t *testing.T) {
 	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(map[string]any{"p3": "D"})
 	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msgUUID).Returns("W")
 	assert.Equal(t, []string{string(msgUUID) + ":D"}, readStatusHistory(t, rt))
+
+	// a failed part of an errored msg fails it rather than leaving it to be retried, but not one queued to be resent
+	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q' WHERE uuid = $1`, msgUUID)
+	write(models.NewStatusUpdate(kn, msgUUID, models.MsgStatusFailed, newClog()).WithPartID("p3"))
+	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msgUUID).Returns("Q")
+
+	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'E' WHERE uuid = $1`, msgUUID)
+	rt.DB.MustExec(`UPDATE msgs_msgsegment SET status = 'D'`)
+	write(models.NewStatusUpdate(kn, msgUUID, models.MsgStatusFailed, newClog()).WithPartID("p3"))
+	assertdb.Query(t, rt.DB, `SELECT status, folder FROM msgs_msg WHERE uuid = $1`, msgUUID).Columns(map[string]any{"status": "F", "folder": "X"})
 }
 
 func TestWriteStatusUpdatesSinglePart(t *testing.T) {
