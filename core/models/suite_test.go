@@ -383,7 +383,7 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 		clog := models.NewChannelLog(models.ChannelLogTypeMsgStatus, channel, nil, nil)
 		statusObj := models.NewStatusUpdate(channel, uuid, status, clog)
 		if newExtID != "" {
-			statusObj.SetExternalIdentifier(newExtID)
+			statusObj.SetSentExternalIDs([]string{newExtID})
 		}
 		err := models.WriteStatusUpdate(ctx, ts.rt, statusObj)
 		ts.NoError(err)
@@ -410,13 +410,14 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	// put test message back into queued state
 	ts.rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', sent_on = NULL WHERE id = $1`, 10001)
 
-	// update to WIRED using UUID and provide new external ID
+	// update to WIRED using UUID with the external ID its send returned, which goes on its segment rather than the msg
 	clog1 := updateStatusByUUID("0199df10-10dc-7e6e-834b-3d959ece93b2", models.MsgStatusWired, "ext0")
 
 	m := testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df10-10dc-7e6e-834b-3d959ece93b2")
 	ts.Equal(models.MsgStatusWired, m.Status)
 	ts.Equal(null.String("S"), m.Folder)
-	ts.Equal(null.String("ext0"), m.ExternalIdentifier)
+	ts.Equal(null.NullString, m.ExternalIdentifier)
+	assertdb.Query(ts.T(), ts.rt.DB, `SELECT external_identifier FROM msgs_msgsegment WHERE msg_id = 10001`).Returns("ext0")
 	ts.True(m.ModifiedOn.After(now))
 	ts.True(m.SentOn.After(now))
 	ts.Equal(null.NullString, m.FailedReason)
@@ -437,7 +438,7 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	m = testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df10-10dc-7e6e-834b-3d959ece93b2")
 	ts.Equal(models.MsgStatusSent, m.Status)
 	ts.Equal(null.String("S"), m.Folder)
-	ts.Equal(null.String("ext0"), m.ExternalIdentifier) // no change
+	ts.Equal(null.NullString, m.ExternalIdentifier) // no change
 	ts.True(m.ModifiedOn.After(now))
 	ts.True(m.SentOn.Equal(sentOn)) // no change
 	ts.Equal([]string{string(clog1.UUID), string(clog2.UUID)}, []string(m.LogUUIDs))
@@ -455,8 +456,8 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	ts.Equal(m.Status, models.MsgStatusDelivered)
 	ts.Equal(null.String("S"), m.Folder)
 	ts.True(m.ModifiedOn.After(now))
-	ts.True(m.SentOn.Equal(sentOn))                     // no change
-	ts.Equal(null.String("ext0"), m.ExternalIdentifier) // no change
+	ts.True(m.SentOn.Equal(sentOn))                 // no change
+	ts.Equal(null.NullString, m.ExternalIdentifier) // no change
 	ts.Equal([]string{string(clog1.UUID), string(clog2.UUID), string(clog3.UUID)}, []string(m.LogUUIDs))
 
 	history = getHistoryItems()
@@ -571,7 +572,7 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 
 	m = testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df10-10dc-7e6e-834b-3d959ece93b2")
 	ts.Equal(models.MsgStatusDelivered, m.Status)
-	ts.Equal(m.ExternalIdentifier, null.String("ext0"))
+	ts.Equal(m.ExternalIdentifier, null.NullString)
 	ts.NotNil(m.SentOn)
 
 	// reset our status to sent
@@ -664,7 +665,7 @@ func (ts *ModelsTestSuite) TestSentExternalIDCaching() {
 
 	// create a status update from a send which will have a UUID and an external ID
 	status1 := models.NewStatusUpdate(channel, "0199df0f-9f82-7689-b02d-f34105991321", models.MsgStatusSent, clog)
-	status1.SetExternalIdentifier("ex457")
+	status1.SetSentExternalIDs([]string{"ex457"})
 	err := models.WriteStatusUpdate(ctx, ts.rt, status1)
 	ts.NoError(err)
 

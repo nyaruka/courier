@@ -29,8 +29,8 @@ func TestSentSegments(t *testing.T) {
 			uuid := rt.queue(nil)
 			rt.assertStatus(uuid, models.MsgStatusWired, 0)
 
-			// the msg keeps its first part's external ID either way, but only gets segments if its provider reports on them
-			assertdb.Query(t, rt.rt.DB, `SELECT external_identifier FROM msgs_msg WHERE uuid = $1`, uuid).Returns("p1")
+			// the external IDs never go on the msg, and only become segments if its provider reports on them
+			assertdb.Query(t, rt.rt.DB, `SELECT external_identifier FROM msgs_msg WHERE uuid = $1`, uuid).Returns("")
 			assertdb.Query(t, rt.rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(tc.segments)
 		})
 	}
