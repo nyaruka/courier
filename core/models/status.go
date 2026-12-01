@@ -67,8 +67,8 @@ func (s *StatusUpdate) SetSentExternalIDs(ids []string) {
 }
 
 // whether this is a provider's report on one part of a message, identified by that part's external ID, which is recorded
-// on the part's segment, with the message taking the status of all its segments. Errored reports bypass segments so that
-// they keep their message level retry semantics.
+// on the part's segment, the message's status being derived from those of all its segments (see writeSegmentReports).
+// Errored reports bypass segments so that they keep their message level retry semantics.
 func (s *StatusUpdate) isSegmentReport() bool {
 	return s.ByExternalID_ && s.ExternalIdentifier_ != "" && segmentStatuses[s.Status_]
 }
@@ -526,23 +526,29 @@ const sqlNewSegmentStatus = `CASE
 		ELSE EXCLUDED.status
 		END`
 
-// locks the messages of a round with segment reports, so that reports on different parts of the same message, written
-// concurrently, can't each derive its status without seeing the others. Every message the round updates is locked up
-// front, in id order, so that concurrent rounds can't lock them in opposite orders and deadlock. NO KEY UPDATE is what
-// the update itself takes, and unlike UPDATE it doesn't block the key share lock that inserting a segment takes on its
-// message.
-const sqlLockRoundMsgs = `
-SELECT m.id FROM msgs_msg m
- WHERE m.uuid IN (SELECT s.msg_uuid FROM (VALUES(:msg_uuid::uuid)) AS s(msg_uuid))
- ORDER BY m.id
-   FOR NO KEY UPDATE`
+// takes a transaction scoped lock on each of a set of messages, so that writes to the segments of the same message,
+// made concurrently, can't each derive its status without seeing the others. They're taken in id order so that
+// concurrent rounds can't take them in opposite orders and deadlock. They're advisory locks rather than row locks
+// because a row lock writes to the message's row, and reports which don't change the message shouldn't touch it.
+const sqlLockMsgs = `
+SELECT pg_advisory_xact_lock(id) FROM (
+    SELECT m.id FROM msgs_msg m
+     WHERE m.uuid IN (SELECT s.msg_uuid FROM (VALUES(:msg_uuid::uuid)) AS s(msg_uuid))
+     ORDER BY m.id OFFSET 0
+) ids`
 
-// writes provider reports to their segments, creating any the sender hasn't yet, and returns for each the status of
-// its message derived from all of its segments: failed if any part failed, otherwise the least advanced of them, so a
-// message is only delivered once every part is. Like messages, a segment past the log cap only takes reports that
-// change it, and a report that isn't written isn't returned. Reading the table within the statement sees it as it was
-// before the insert, so the segments being written are taken from what the insert returns instead - and as it was
-// once the messages were locked, so it includes every other part written before.
+// the status of a message derived from the given statuses of its segments: failed if any part failed, otherwise that
+// of its least advanced part
+func sqlSegmentsStatus(col string) string {
+	return fmt.Sprintf(`CASE WHEN bool_or(%[1]s = 'F') THEN 'F' ELSE COALESCE((ARRAY['W', 'S', 'D', 'R'])[min(array_position(ARRAY['W', 'S', 'D', 'R']::varchar[], %[1]s))], 'W') END`, col)
+}
+
+// writes provider reports to their segments, creating any the sender hasn't yet, and returns for each written report
+// its message, with the status derived from the message's segments before and after it. Like messages, a segment past
+// the log cap only takes reports that change it, and a report that isn't written isn't returned. Reading the table
+// within the statement sees it as it was before the insert, which is the before, so the segments being written are
+// taken from what the insert returns for the after - and as it was once the messages were locked, so it includes every
+// other part written before.
 var sqlWriteSegmentReports = fmt.Sprintf(`
 WITH s(msg_uuid, channel_id, external_identifier, status, log_uuid) AS (
     VALUES(:msg_uuid::uuid, :channel_id::int, :external_identifier, :status, :log_uuid::uuid)
@@ -555,19 +561,67 @@ WITH s(msg_uuid, channel_id, external_identifier, status, log_uuid) AS (
         log_uuids = array_append(sg.log_uuids, EXCLUDED.log_uuids[1])
       WHERE COALESCE(cardinality(sg.log_uuids), 0) < %[2]d OR (%[1]s) != sg.status
     RETURNING sg.channel_id, sg.external_identifier, sg.msg_id, sg.status
-), segments AS (
-    SELECT msg_id, status FROM written
-     UNION ALL
-    SELECT o.msg_id, o.status FROM msgs_msgsegment o
-     WHERE o.msg_id IN (SELECT msg_id FROM written) AND (o.channel_id, o.external_identifier) NOT IN (SELECT channel_id, external_identifier FROM written)
+), before AS (
+    SELECT o.msg_id, %[3]s AS status FROM msgs_msgsegment o WHERE o.msg_id IN (SELECT msg_id FROM written) GROUP BY o.msg_id
+), after AS (
+    SELECT a.msg_id, %[4]s AS status FROM (
+        SELECT msg_id, status FROM written
+         UNION ALL
+        SELECT o.msg_id, o.status FROM msgs_msgsegment o
+         WHERE o.msg_id IN (SELECT msg_id FROM written) AND (o.channel_id, o.external_identifier) NOT IN (SELECT channel_id, external_identifier FROM written)
+    ) a GROUP BY a.msg_id
 )
-    SELECT w.channel_id, w.external_identifier, CASE 
-           WHEN bool_or(a.status = 'F') THEN 'F' 
-           ELSE COALESCE((ARRAY['W', 'S', 'D', 'R'])[min(array_position(ARRAY['W', 'S', 'D', 'R']::varchar[], a.status))], 'W') 
-           END AS msg_status
-      FROM written w
-      JOIN segments a ON a.msg_id = w.msg_id
-  GROUP BY w.channel_id, w.external_identifier`, sqlNewSegmentStatus, maxMsgLogUUIDs)
+SELECT w.channel_id, w.external_identifier, m.status AS stored_status, COALESCE(b.status, 'W') AS status_before, a.status AS status_after, 
+       m.uuid AS msg_uuid, m.failed_reason, c.id AS contact_id, c.uuid AS contact_uuid, m.org_id, m.created_on AS msg_created_on
+  FROM written w
+  JOIN after a ON a.msg_id = w.msg_id
+  LEFT JOIN before b ON b.msg_id = w.msg_id
+  JOIN msgs_msg m ON m.id = w.msg_id
+  JOIN contacts_contact c ON c.id = m.contact_id`, sqlNewSegmentStatus, maxMsgLogUUIDs, sqlSegmentsStatus("o.status"), sqlSegmentsStatus("a.status"))
+
+// the status of a wired message derived from its segments, for those of the given messages which are wired and whose
+// segments put them past that
+var sqlSelectSegmentsStatus = fmt.Sprintf(`
+SELECT m.uuid AS msg_uuid, %[1]s AS status_after, m.failed_reason, c.id AS contact_id, c.uuid AS contact_uuid, m.org_id, m.channel_id, m.created_on AS msg_created_on
+  FROM msgs_msg m
+  JOIN msgs_msgsegment sg ON sg.msg_id = m.id
+  JOIN contacts_contact c ON c.id = m.contact_id
+ WHERE m.uuid IN (SELECT s.msg_uuid FROM (VALUES(:msg_uuid::uuid)) AS s(msg_uuid)) AND m.status = 'W'
+ GROUP BY m.id, c.id
+HAVING %[1]s != 'W'`, sqlSegmentsStatus("sg.status"))
+
+// a message whose status, derived from its segments, a write to them has changed - or may have
+type segmentsStatus struct {
+	ChannelID    ChannelID   `db:"channel_id"`
+	ExternalID   string      `db:"external_identifier"`
+	StoredStatus MsgStatus   `db:"stored_status"`
+	StatusBefore MsgStatus   `db:"status_before"`
+	StatusAfter  MsgStatus   `db:"status_after"`
+	MsgUUID      MsgUUID     `db:"msg_uuid"`
+	FailedReason null.String `db:"failed_reason"`
+	ContactID    ContactID   `db:"contact_id"`
+	ContactUUID  ContactUUID `db:"contact_uuid"`
+	OrgID        OrgID       `db:"org_id"`
+	MsgCreatedOn time.Time   `db:"msg_created_on"`
+}
+
+func (s *segmentsStatus) change() *StatusChange {
+	return &StatusChange{
+		ContactUUID:  s.ContactUUID,
+		MsgUUID:      s.MsgUUID,
+		MsgStatus:    s.StatusAfter,
+		FailedReason: s.FailedReason,
+		OrgID:        s.OrgID,
+		ChannelID:    s.ChannelID,
+		MsgCreatedOn: s.MsgCreatedOn,
+		CreatedOn:    time.Now(),
+	}
+}
+
+// the order in which the parts of a message advance
+var segmentsStatusRank = map[MsgStatus]int{
+	MsgStatusWired: 0, MsgStatusSent: 1, MsgStatusDelivered: 2, MsgStatusRead: 3, MsgStatusFailed: 4,
+}
 
 // a part of a message the sender sent, to be recorded as a segment
 type sentSegment struct {
@@ -596,11 +650,31 @@ func writeSentSegments(ctx context.Context, rt *runtime.Runtime, statuses []*Sta
 	return nil
 }
 
-// writes the segment reports in a set of status updates, containing at most one per message, and returns the updates
-// to be written to their messages. Segment reports are replaced by updates of their messages to the status derived
-// from their segments, with their logs only recorded on the segments, and dropped if they weren't written. Must be
-// called in the transaction which updates the messages, as it locks them.
-func writeSegmentReports(ctx context.Context, rt *runtime.Runtime, tx *sqlx.Tx, statuses []*StatusUpdate) ([]*StatusUpdate, error) {
+// locks the given messages until the end of the transaction, see sqlLockMsgs
+func lockMsgs(ctx context.Context, rt *runtime.Runtime, tx *sqlx.Tx, statuses []*StatusUpdate) error {
+	query, args, err := dbutil.BulkSQL(rt.DB, sqlLockMsgs, statuses)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		return fmt.Errorf("error locking messages: %w", err)
+	}
+	return nil
+}
+
+// writes the segment reports in a set of status updates, containing at most one per message. Must be called in a
+// transaction, as it locks their messages. Returns the updates still to be written to messages, and the changes in
+// status and URNs reported by the segment reports.
+//
+// A wired message's status is derived from its segments by readers, so a report on one of them only changes the
+// message itself when it fails it, which is kept on the message as it's what puts it in the failed folder. Its other
+// changes are only returned to be recorded in its history. A message whose own status is past wired was sent before
+// statuses were derived from segments, so it still takes the derived status. And a message which isn't wired yet,
+// because its sender's write hasn't landed, or again, because it's waiting to be resent, isn't changed at all - for
+// the former the sender's write picks up the status, see writeSentSegmentsStatus.
+func writeSegmentReports(
+	ctx context.Context, rt *runtime.Runtime, tx *sqlx.Tx, statuses []*StatusUpdate,
+) ([]*StatusUpdate, []*StatusChange, []*contactNewURNs, error) {
 	reports := make([]*StatusUpdate, 0)
 	for _, s := range statuses {
 		if s.isSegmentReport() {
@@ -608,50 +682,133 @@ func writeSegmentReports(ctx context.Context, rt *runtime.Runtime, tx *sqlx.Tx, 
 		}
 	}
 
-	query, args, err := dbutil.BulkSQL(rt.DB, sqlLockRoundMsgs, statuses)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
-		return nil, fmt.Errorf("error locking messages of round: %w", err)
+	if err := lockMsgs(ctx, rt, tx, reports); err != nil {
+		return nil, nil, nil, err
 	}
 
-	query, args, err = dbutil.BulkSQL(rt.DB, sqlWriteSegmentReports, reports)
+	query, args, err := dbutil.BulkSQL(rt.DB, sqlWriteSegmentReports, reports)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	rows, err := tx.QueryContext(ctx, query, args...)
+	rows, err := tx.QueryxContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("error writing segment reports: %w", err)
+		return nil, nil, nil, fmt.Errorf("error writing segment reports: %w", err)
 	}
 	defer rows.Close()
 
-	derived := make(map[segmentKey]MsgStatus, len(reports))
+	written := make(map[segmentKey]*segmentsStatus, len(reports))
 	for rows.Next() {
-		var k segmentKey
-		var status MsgStatus
-		if err := rows.Scan(&k.channelID, &k.externalID, &status); err != nil {
-			return nil, fmt.Errorf("error scanning derived status: %w", err)
+		r := &segmentsStatus{}
+		if err := rows.StructScan(r); err != nil {
+			return nil, nil, nil, fmt.Errorf("error scanning segment report: %w", err)
 		}
-		derived[k] = status
+		written[segmentKey{r.ChannelID, r.ExternalID}] = r
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("error reading derived statuses: %w", err)
+		return nil, nil, nil, fmt.Errorf("error reading segment reports: %w", err)
 	}
 
 	msgUpdates := make([]*StatusUpdate, 0, len(statuses))
+	changes := make([]*StatusChange, 0, len(reports))
+	newURNs := make([]*contactNewURNs, 0)
+
 	for _, s := range statuses {
 		if !s.isSegmentReport() {
 			msgUpdates = append(msgUpdates, s)
-		} else if status, ok := derived[segmentKey{s.ChannelID_, s.ExternalIdentifier_}]; ok {
-			// a copy, as the original is retried as it is if the batch fails
+			continue
+		}
+		r := written[segmentKey{s.ChannelID_, s.ExternalIdentifier_}]
+		if r == nil {
+			continue
+		}
+
+		if len(s.OtherURNs_) > 0 {
+			contact := &Contact{OrgID_: r.OrgID, ID_: r.ContactID, UUID_: r.ContactUUID}
+			newURNs = append(newURNs, &contactNewURNs{Contact: contact, ChannelID: s.ChannelID_, URNs: s.OtherURNs_})
+		}
+
+		// a copy, as the original is retried as it is if the batch fails, and its log and URNs are already recorded
+		msgUpdate := func() {
 			u := *s
-			u.Status_ = status
+			u.Status_ = r.StatusAfter
 			u.LogUUID = ""
+			u.OtherURNs_ = nil
 			msgUpdates = append(msgUpdates, &u)
 		}
+
+		switch r.StoredStatus {
+		case MsgStatusWired:
+			if r.StatusAfter == MsgStatusFailed {
+				msgUpdate()
+			} else if segmentsStatusRank[r.StatusAfter] > segmentsStatusRank[r.StatusBefore] {
+				changes = append(changes, r.change())
+			}
+		case MsgStatusSent, MsgStatusDelivered, MsgStatusRead:
+			msgUpdate()
+		}
 	}
-	return msgUpdates, nil
+	return msgUpdates, changes, newURNs, nil
+}
+
+// once the sender's writes of the messages it wired have landed, picks up any status derived from segments which
+// reports wrote before then, when they couldn't change the message. Returns the changes in status, other than those
+// in already, and writes any failures to their messages.
+func writeSentSegmentsStatus(
+	ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate, already map[StatusChange]bool,
+) ([]*StatusChange, error) {
+	sent := make([]*StatusUpdate, 0)
+	for _, s := range statuses {
+		if s.Status_ == MsgStatusWired && !s.isSegmentReport() {
+			sent = append(sent, s)
+		}
+	}
+	if len(sent) == 0 {
+		return nil, nil
+	}
+
+	tx, err := rt.DB.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("error beginning transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := lockMsgs(ctx, rt, tx, sent); err != nil {
+		return nil, err
+	}
+
+	query, args, err := dbutil.BulkSQL(rt.DB, sqlSelectSegmentsStatus, sent)
+	if err != nil {
+		return nil, err
+	}
+	derived := make([]*segmentsStatus, 0)
+	if err := sqlx.SelectContext(ctx, tx, &derived, query, args...); err != nil {
+		return nil, fmt.Errorf("error selecting status of sent segments: %w", err)
+	}
+
+	changes := make([]*StatusChange, 0, len(derived))
+	failed := make([]*StatusUpdate, 0)
+	for _, d := range derived {
+		if d.StatusAfter == MsgStatusFailed {
+			failed = append(failed, &StatusUpdate{ChannelID_: d.ChannelID, MsgUUID_: d.MsgUUID, Status_: MsgStatusFailed})
+		} else if c := d.change(); !already[changeKey(c)] {
+			changes = append(changes, c)
+		}
+	}
+
+	failedChanges, _, err := updateMsgStatuses(ctx, rt, tx, failed)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("error committing status of sent segments: %w", err)
+	}
+	return append(changes, failedChanges...), nil
+}
+
+// identifies a change by its message and status, as its history item is
+func changeKey(c *StatusChange) StatusChange {
+	return StatusChange{MsgUUID: c.MsgUUID, MsgStatus: c.MsgStatus}
 }
 
 // WriteStatusUpdates writes the given status updates to the database and returns the resulting changes in message
@@ -666,12 +823,13 @@ func WriteStatusUpdates(ctx context.Context, rt *runtime.Runtime, statuses []*St
 
 	// a single bulk update can only apply one update per message - postgres silently drops the others - so updates for
 	// the same message are written in successive rounds, each holding at most one per message, in the order queued
-	for len(statuses) > 0 {
-		round := make([]*StatusUpdate, 0, len(statuses))
+	remaining := statuses
+	for len(remaining) > 0 {
+		round := make([]*StatusUpdate, 0, len(remaining))
 		rest := make([]*StatusUpdate, 0)
-		seen := make(map[MsgUUID]bool, len(statuses))
+		seen := make(map[MsgUUID]bool, len(remaining))
 
-		for _, s := range statuses {
+		for _, s := range remaining {
 			if seen[s.MsgUUID_] {
 				rest = append(rest, s)
 			} else {
@@ -687,8 +845,18 @@ func WriteStatusUpdates(ctx context.Context, rt *runtime.Runtime, statuses []*St
 
 		changes = append(changes, roundChanges...)
 		newURNs = append(newURNs, roundNewURNs...)
-		statuses = rest
+		remaining = rest
 	}
+
+	already := make(map[StatusChange]bool, len(changes))
+	for _, c := range changes {
+		already[changeKey(c)] = true
+	}
+	sentChanges, err := writeSentSegmentsStatus(ctx, rt, statuses, already)
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, sentChanges...)
 
 	// queued once all rounds are written so that a contact whose statuses span rounds - delivered and read for the
 	// same message arriving together - is only queued one task. Best-effort - the statuses themselves are written.
@@ -703,7 +871,7 @@ func WriteStatusUpdates(ctx context.Context, rt *runtime.Runtime, statuses []*St
 
 // writes a set of status updates, containing at most one per message. Returns the changes in message status, and the
 // URNs reported by statuses that were written, resolved to the messages' contacts. Segment reports are written in the
-// same transaction as their messages, so a failure can't leave a segment updated but not its message.
+// same transaction as any changes to their messages, so a failure can't leave a segment updated but not its message.
 func writeStatusUpdateRound(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) ([]*StatusChange, []*contactNewURNs, error) {
 	if !slices.ContainsFunc(statuses, (*StatusUpdate).isSegmentReport) {
 		return updateMsgStatuses(ctx, rt, rt.DB, statuses)
@@ -715,12 +883,12 @@ func writeStatusUpdateRound(ctx context.Context, rt *runtime.Runtime, statuses [
 	}
 	defer tx.Rollback()
 
-	statuses, err = writeSegmentReports(ctx, rt, tx, statuses)
+	msgUpdates, changes, newURNs, err := writeSegmentReports(ctx, rt, tx, statuses)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	changes, newURNs, err := updateMsgStatuses(ctx, rt, tx, statuses)
+	msgChanges, msgNewURNs, err := updateMsgStatuses(ctx, rt, tx, msgUpdates)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -728,7 +896,7 @@ func writeStatusUpdateRound(ctx context.Context, rt *runtime.Runtime, statuses [
 	if err := tx.Commit(); err != nil {
 		return nil, nil, fmt.Errorf("error committing status updates: %w", err)
 	}
-	return changes, newURNs, nil
+	return append(changes, msgChanges...), append(newURNs, msgNewURNs...), nil
 }
 
 // writes status updates, containing at most one per message, to their messages as a single bulk update
