@@ -96,7 +96,8 @@ func (s *StatusUpdate) WithPartID(externalID string) *StatusUpdate {
 }
 
 // AsSinglePart is for a report keyed by msg UUID from a provider which reports on messages rather than their parts, and
-// records it on a single segment for the whole message, keyed by its UUID
+// records it on a single segment for the whole message, keyed by its UUID. That's only its sole segment if the send
+// returned no external IDs, so it's for handlers whose sends never do.
 func (s *StatusUpdate) AsSinglePart() *StatusUpdate {
 	return s.WithPartID(string(s.MsgUUID_))
 }
