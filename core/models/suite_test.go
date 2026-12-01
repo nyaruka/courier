@@ -526,29 +526,26 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	ts.rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', sent_on = NULL WHERE id = $1`, 10000)
 	ts.rt.DB.MustExec(`DELETE FROM msgs_msgsegment WHERE msg_id = $1`, 10000)
 
-	now = time.Now().In(time.UTC)
-	time.Sleep(2 * time.Millisecond)
-
-	// update to WIRED using external id
-	updateStatusByExtID("ext1", models.MsgStatusWired)
-
-	m = testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df0f-9f82-7689-b02d-f34105991321")
-	ts.Equal(models.MsgStatusWired, m.Status)
-	ts.True(m.ModifiedOn.After(now))
-	ts.True(m.SentOn.After(now))
-
-	sentOn = *m.SentOn
-
-	// update to SENT using external id
+	// a report which overtakes the sender's write is recorded on its segment, but can't change the msg yet
 	updateStatusByExtID("ext1", models.MsgStatusSent)
 
 	m = testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df0f-9f82-7689-b02d-f34105991321")
-	ts.Equal(models.MsgStatusSent, m.Status)
-	ts.True(m.ModifiedOn.After(now))
-	ts.True(m.SentOn.Equal(sentOn)) // no change
-	ts.Equal(m.ExternalIdentifier, null.String("ext1"))
+	ts.Equal(models.MsgStatusQueued, m.Status)
+	assertdb.Query(ts.T(), ts.rt.DB, `SELECT status FROM msgs_msgsegment WHERE external_identifier = 'ext1'`).Returns("S")
+	ts.Len(getHistoryItems(), 0)
 
-	// each status is its own history item so the WIRED item is still there alongside the SENT one
+	// so the sender's write picks up the status it reported
+	now = time.Now().In(time.UTC)
+	time.Sleep(2 * time.Millisecond)
+	updateStatusByUUID("0199df0f-9f82-7689-b02d-f34105991321", models.MsgStatusWired, "ext1")
+
+	m = testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df0f-9f82-7689-b02d-f34105991321")
+	ts.Equal(models.MsgStatusWired, m.Status)
+	ts.Equal(null.String("S"), m.Folder)
+	ts.True(m.SentOn.After(now))
+	assertdb.Query(ts.T(), ts.rt.DB, `SELECT status FROM msgs_msgsegment WHERE external_identifier = 'ext1'`).Returns("S")
+
+	// each status is its own history item so the WIRED item is there alongside the SENT one
 	history = getHistoryItems()
 	ts.Len(history, 2)
 	sks := []string{history[0].SK, history[1].SK}
@@ -558,29 +555,33 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 		"evt#0199df0f-9f82-7689-b02d-f34105991321#sts#W",
 	}, sks)
 
-	// put test outgoing messages back into queued state
-	ts.rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', sent_on = NULL WHERE id IN ($1, $2)`, 10002, 10001)
-
-	// can skip WIRED and go straight to SENT or DELIVERED
-	updateStatusByExtID("ext1", models.MsgStatusSent)
-	updateStatusByUUID("0199df10-10dc-7e6e-834b-3d959ece93b2", models.MsgStatusDelivered, "")
+	// later reports are recorded on the segment, and in history, but leave the msg as it is
+	modifiedOn := m.ModifiedOn
+	updateStatusByExtID("ext1", models.MsgStatusDelivered)
 
 	m = testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df0f-9f82-7689-b02d-f34105991321")
-	ts.Equal(models.MsgStatusSent, m.Status)
-	ts.NotNil(m.SentOn)
-	ts.Equal(m.ExternalIdentifier, null.String("ext1"))
+	ts.Equal(models.MsgStatusWired, m.Status)
+	ts.True(m.ModifiedOn.Equal(modifiedOn))
+	assertdb.Query(ts.T(), ts.rt.DB, `SELECT status FROM msgs_msgsegment WHERE external_identifier = 'ext1'`).Returns("D")
+
+	history = getHistoryItems()
+	ts.Len(history, 1)
+	ts.Equal("evt#0199df0f-9f82-7689-b02d-f34105991321#sts#D", history[0].SK)
+
+	// a report keyed only by msg UUID, as the sender's own are, still writes to the msg, and can skip wired
+	ts.rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', sent_on = NULL WHERE id = $1`, 10001)
+	updateStatusByUUID("0199df10-10dc-7e6e-834b-3d959ece93b2", models.MsgStatusDelivered, "")
 
 	m = testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df10-10dc-7e6e-834b-3d959ece93b2")
 	ts.Equal(models.MsgStatusDelivered, m.Status)
-	ts.Equal(m.ExternalIdentifier, null.NullString)
+	ts.Equal(null.String("S"), m.Folder)
 	ts.NotNil(m.SentOn)
+	getHistoryItems()
 
-	// reset our status to sent
-	updateStatusByExtID("ext1", models.MsgStatusSent)
-
-	// error our msg
+	// errored reports still go to the msg, to schedule its retries
 	now = time.Now().In(time.UTC)
 	time.Sleep(2 * time.Millisecond)
+	ts.rt.DB.MustExec(`DELETE FROM msgs_msgsegment WHERE msg_id = $1`, 10000)
 	updateStatusByExtID("ext1", models.MsgStatusErrored)
 
 	m = testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df0f-9f82-7689-b02d-f34105991321")
@@ -590,7 +591,6 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	ts.True(m.ModifiedOn.After(now))
 	ts.True(m.NextAttempt.After(now))
 	ts.Equal(null.NullString, m.FailedReason)
-	ts.Equal(m.ExternalIdentifier, null.String("ext1"))
 
 	// second go
 	updateStatusByExtID("ext1", models.MsgStatusErrored)
@@ -609,7 +609,6 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	ts.Equal(null.String("X"), m.Folder) // erroring past the retry limit fails the message into the failed folder
 	ts.Equal(m.ErrorCount, 3)
 	ts.Equal(null.String("E"), m.FailedReason)
-
 }
 
 func (ts *ModelsTestSuite) TestMsgStatusSocketPublish() {
@@ -690,8 +689,8 @@ func (ts *ModelsTestSuite) TestSentExternalIDCaching() {
 	// give batcher time to write it
 	time.Sleep(time.Millisecond * 700)
 
-	// msg status successfully updated in the database
-	assertdb.Query(ts.T(), ts.rt.DB, `SELECT status FROM msgs_msg WHERE id = 10000`).Returns("D")
+	// the report is still resolved, and recorded on its segment
+	assertdb.Query(ts.T(), ts.rt.DB, `SELECT status FROM msgs_msgsegment WHERE external_identifier = 'ex457'`).Returns("D")
 }
 
 func (ts *ModelsTestSuite) TestCheckForDuplicate() {
