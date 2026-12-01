@@ -420,7 +420,7 @@ func (h *handler) parseFacebookInstagramPayload(channel *models.Channel, payload
 			in.Msg(event)
 			seenMsgIDs[msg.Message.MID] = true
 
-		} else if msg.Delivery != nil {
+		} else if msg.Delivery != nil && h.ReportsStatus(channel) {
 			// this is a delivery report
 			for _, mid := range msg.Delivery.MIDs {
 				in.Status(models.NewStatusUpdateByExternalID(channel, mid, models.MsgStatusDelivered, clog))

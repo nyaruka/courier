@@ -46,8 +46,7 @@ func (s *StatusUpdate) EventUUID() uuids.UUID    { return uuids.UUID(s.MsgUUID_)
 func (s *StatusUpdate) ChannelUUID() ChannelUUID { return s.ChannelUUID_ }
 func (s *StatusUpdate) MsgUUID() MsgUUID         { return s.MsgUUID_ }
 
-func (s *StatusUpdate) ExternalIdentifier() string      { return s.ExternalIdentifier_ }
-func (s *StatusUpdate) SetExternalIdentifier(id string) { s.ExternalIdentifier_ = id }
+func (s *StatusUpdate) ExternalIdentifier() string { return s.ExternalIdentifier_ }
 
 func (s *StatusUpdate) Status() MsgStatus          { return s.Status_ }
 func (s *StatusUpdate) SetStatus(status MsgStatus) { s.Status_ = status }
@@ -56,21 +55,14 @@ func (s *StatusUpdate) OtherURNs() []urns.URN { return s.OtherURNs_ }
 
 func (s *StatusUpdate) SentExternalIDs() []string { return s.SentExternalIDs_ }
 
-// SetSentExternalIDs records the external IDs a send returned, as segments if the provider will report on them.
-// Multi-part sends can return the same ID for several parts, so they're deduped, and the first is kept as the
-// message's own external identifier either way.
-func (s *StatusUpdate) SetSentExternalIDs(ids []string, asSegments bool) {
+// SetSentExternalIDs records the external IDs a send returned, which become the message's segments. Multi-part sends
+// can return the same ID for several parts, so they're deduped.
+func (s *StatusUpdate) SetSentExternalIDs(ids []string) {
 	s.SentExternalIDs_ = nil
 	for _, id := range ids {
 		if id != "" && !slices.Contains(s.SentExternalIDs_, id) {
 			s.SentExternalIDs_ = append(s.SentExternalIDs_, id)
 		}
-	}
-	if len(s.SentExternalIDs_) > 0 {
-		s.ExternalIdentifier_ = s.SentExternalIDs_[0]
-	}
-	if !asSegments {
-		s.SentExternalIDs_ = nil
 	}
 }
 
@@ -140,16 +132,13 @@ func WriteStatusUpdate(ctx context.Context, rt *runtime.Runtime, status *StatusU
 	}
 
 	if status.MsgUUID() != "" {
-		// this is a message we've just sent and were given an external id for
-		if status.ExternalIdentifier() != "" {
+		// this is a message we've just sent and were given external ids for, so that reports which arrive before its
+		// segments are written can still find it
+		if len(status.SentExternalIDs_) > 0 {
 			rc := rt.VK.Get()
 			defer rc.Close()
 
-			extIDs := status.SentExternalIDs_
-			if len(extIDs) == 0 {
-				extIDs = []string{status.ExternalIdentifier_}
-			}
-			for _, extID := range extIDs {
+			for _, extID := range status.SentExternalIDs_ {
 				err := sentExternalIDs.Set(ctx, rc, fmt.Sprintf("%d|%s", status.ChannelID_, extID), string(status.MsgUUID()))
 				if err != nil {
 					log.Error("error recording external id", "error", err)
@@ -484,7 +473,10 @@ const maxMsgLogUUIDs = 25
 // that follow (sent, delivered, read, and updates that only add to the log) only touch columns that no index
 // references, so postgres can apply them as heap-only tuple updates without touching any index at all. Keep it that
 // way: an assignment that writes an unchanged value doesn't count, but one that changes an indexed column - folder,
-// external_identifier, next_attempt - after a message is wired would cost every status update on the table.
+// next_attempt - after a message is wired would cost every status update on the table.
+//
+// An outgoing message's external IDs live on its segments, so its external_identifier is never written here - it's
+// only set on messages sent before segments were recorded, which are still resolved by it.
 //
 // An update with no log UUID is a report already logged on its segment, so it's only written if it changes the message.
 var sqlUpdateMsgByUUID = fmt.Sprintf(`
@@ -499,11 +491,10 @@ UPDATE msgs_msg SET
 	next_attempt = CASE WHEN (%[1]s) = 'E' THEN NOW() + (5 * (msgs_msg.error_count+1) * interval '1 minutes') ELSE NULL END,
 	failed_reason = CASE WHEN %[2]s AND msgs_msg.error_count >= 2 THEN 'E' ELSE msgs_msg.failed_reason END,
 	sent_on = CASE WHEN (%[1]s) IN ('W', 'S', 'D', 'R') THEN COALESCE(msgs_msg.sent_on, NOW()) ELSE NULL END,
-	external_identifier = CASE WHEN s.external_identifier != '' THEN s.external_identifier ELSE msgs_msg.external_identifier END,
 	modified_on = NOW(),
 	log_uuids = CASE WHEN s.log_uuid IS NULL THEN msgs_msg.log_uuids ELSE array_append(msgs_msg.log_uuids, s.log_uuid) END
     FROM 
-        (VALUES(:msg_uuid::uuid, :channel_id::int, :status, :external_identifier, NULLIF(:log_uuid, '')::uuid)) AS s(msg_uuid, channel_id, status, external_identifier, log_uuid),
+        (VALUES(:msg_uuid::uuid, :channel_id::int, :status, NULLIF(:log_uuid, '')::uuid)) AS s(msg_uuid, channel_id, status, log_uuid),
         contacts_contact c,
         msgs_msg old
     WHERE msgs_msg.uuid = s.msg_uuid AND msgs_msg.channel_id = s.channel_id AND msgs_msg.direction = 'O' AND c.id = msgs_msg.contact_id AND old.id = msgs_msg.id
@@ -656,7 +647,6 @@ func writeSegmentReports(ctx context.Context, rt *runtime.Runtime, tx *sqlx.Tx, 
 			// a copy, as the original is retried as it is if the batch fails
 			u := *s
 			u.Status_ = status
-			u.ExternalIdentifier_ = "" // the message keeps the external ID of its first part
 			u.LogUUID = ""
 			msgUpdates = append(msgUpdates, &u)
 		}
@@ -745,16 +735,6 @@ func writeStatusUpdateRound(ctx context.Context, rt *runtime.Runtime, statuses [
 func updateMsgStatuses(ctx context.Context, rt *runtime.Runtime, db sqlx.QueryerContext, statuses []*StatusUpdate) ([]*StatusChange, []*contactNewURNs, error) {
 	if len(statuses) == 0 {
 		return nil, nil, nil
-	}
-
-	// a report on one part of a message, such as an errored one which doesn't go via its segment, mustn't replace the
-	// message's external ID, which is that of its first part
-	for i, s := range statuses {
-		if s.ByExternalID_ && s.ExternalIdentifier_ != "" {
-			u := *s
-			u.ExternalIdentifier_ = ""
-			statuses[i] = &u
-		}
 	}
 
 	// rewrite query as a bulk operation

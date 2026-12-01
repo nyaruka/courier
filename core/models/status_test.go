@@ -107,7 +107,7 @@ func TestWriteStatusUpdates(t *testing.T) {
 		Columns(map[string]any{
 			"uuid":                "0199df10-10dc-7e6e-834b-3d959ece93b2",
 			"status":              "E",
-			"external_identifier": "new-external-id",
+			"external_identifier": "", // an update's external ID is never written to the msg
 		})
 
 	assertdb.Query(t, rt.DB, `SELECT uuid::text, status, external_identifier FROM msgs_msg WHERE uuid= '0199df10-9519-7fe2-a29c-c890d1713673'`).
@@ -121,7 +121,7 @@ func TestWriteStatusUpdates(t *testing.T) {
 		Columns(map[string]any{
 			"uuid":                "019bb29e-b2c6-7e5f-b980-ccb3e9e21fbc",
 			"status":              "S",
-			"external_identifier": "new-long-external-id",
+			"external_identifier": "ext4",
 		})
 
 	// write another errored status for message 2 - it's still errored so that isn't a change in status
@@ -710,7 +710,7 @@ func TestWriteStatusUpdatesSegments(t *testing.T) {
 	sent := func(msgUUID models.MsgUUID, extIDs ...string) {
 		clog := models.NewChannelLog(models.ChannelLogTypeMsgSend, kn, nil, nil)
 		s := models.NewStatusUpdate(kn, msgUUID, models.MsgStatusWired, clog)
-		s.SetSentExternalIDs(extIDs, true)
+		s.SetSentExternalIDs(extIDs)
 		writeStatus(s)
 	}
 	report := func(extID string, status models.MsgStatus) {
@@ -721,16 +721,16 @@ func TestWriteStatusUpdatesSegments(t *testing.T) {
 		t.Helper()
 		assertdb.Query(t, rt.DB, `SELECT sg.external_identifier, sg.status FROM msgs_msgsegment sg JOIN msgs_msg m ON m.id = sg.msg_id WHERE m.uuid = $1`, msgUUID).Map(expected)
 	}
-	assertMsg := func(msgUUID models.MsgUUID, status, externalID string, logs int) {
+	assertMsg := func(msgUUID models.MsgUUID, status string, logs int) {
 		t.Helper()
 		assertdb.Query(t, rt.DB, `SELECT status, external_identifier, cardinality(log_uuids) AS logs FROM msgs_msg WHERE uuid = $1`, msgUUID).
-			Columns(map[string]any{"status": status, "external_identifier": externalID, "logs": int64(logs)})
+			Columns(map[string]any{"status": status, "external_identifier": nil, "logs": int64(logs)})
 	}
 
-	// a multi-part send records a segment for each distinct external ID, and the msg keeps the first
+	// a multi-part send records a segment for each distinct external ID, and none of them on the msg
 	sent(msg1, "p1", "p2", "p2", "p3")
 	assertSegments(msg1, map[string]any{"p1": "W", "p2": "W", "p3": "W"})
-	assertMsg(msg1, "W", "p1", 1)
+	assertMsg(msg1, "W", 1)
 
 	// a single part send records just the one
 	sent(msg2, "q1")
@@ -739,26 +739,26 @@ func TestWriteStatusUpdatesSegments(t *testing.T) {
 	// a report on a later part is resolved, and recorded on that segment rather than the msg
 	report("p2", models.MsgStatusSent)
 	assertSegments(msg1, map[string]any{"p1": "W", "p2": "S", "p3": "W"})
-	assertMsg(msg1, "W", "p1", 1)
+	assertMsg(msg1, "W", 1)
 	assertdb.Query(t, rt.DB, `SELECT cardinality(log_uuids) FROM msgs_msgsegment WHERE external_identifier = 'p2'`).Returns(int64(1))
 
 	// the msg only moves on once every part has
 	report("p1", models.MsgStatusSent)
-	assertMsg(msg1, "W", "p1", 1)
+	assertMsg(msg1, "W", 1)
 	report("p3", models.MsgStatusDelivered)
-	assertMsg(msg1, "S", "p1", 1)
+	assertMsg(msg1, "S", 1)
 
 	// delivery of some parts doesn't deliver the msg
 	report("p1", models.MsgStatusDelivered)
 	assertSegments(msg1, map[string]any{"p1": "D", "p2": "S", "p3": "D"})
-	assertMsg(msg1, "S", "p1", 1)
+	assertMsg(msg1, "S", 1)
 
 	// segments only move forward
 	report("p1", models.MsgStatusSent)
 	assertSegments(msg1, map[string]any{"p1": "D", "p2": "S", "p3": "D"})
 
 	report("p2", models.MsgStatusDelivered)
-	assertMsg(msg1, "D", "p1", 1)
+	assertMsg(msg1, "D", 1)
 
 	// a failed part fails the msg, even when the others are delivered
 	report("p3", models.MsgStatusFailed)
@@ -769,7 +769,7 @@ func TestWriteStatusUpdatesSegments(t *testing.T) {
 	testsuite.ResetValkey(t, rt)
 	report("q1", models.MsgStatusDelivered)
 	assertSegments(msg2, map[string]any{"q1": "D"})
-	assertMsg(msg2, "D", "q1", 1)
+	assertMsg(msg2, "D", 1)
 
 	// a msg sent before segments were recorded is resolved by its own external ID, and gets a segment for it
 	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'W', external_identifier = 'old1' WHERE id = 10001`)
@@ -782,7 +782,7 @@ func TestWriteStatusUpdatesSegments(t *testing.T) {
 	sent(msg1, "r1", "p1")
 	assertSegments(msg1, map[string]any{"r1": "W", "p1": "D"})
 	report("r1", models.MsgStatusDelivered)
-	assertMsg(msg1, "D", "r1", 2)
+	assertMsg(msg1, "D", 2)
 
 	// a report for an unknown external ID writes nothing
 	report("xxx", models.MsgStatusDelivered)
@@ -802,7 +802,7 @@ func TestWriteStatusUpdatesSegmentReportsSameBatch(t *testing.T) {
 		return &models.StatusUpdate{ChannelUUID_: "dbc126ed-66bc-4e28-b67b-81dc3327c95d", ChannelID_: 10, MsgUUID_: msgUUID, Status_: status, ExternalIdentifier_: extID, LogUUID: logUUID, ByExternalID_: extID != ""}
 	}
 	sent := newStatus(models.MsgStatusWired, "", "019a6e53-e1e8-7df7-a264-ce2372824e1d")
-	sent.SetSentExternalIDs([]string{"p1", "p2"}, true)
+	sent.SetSentExternalIDs([]string{"p1", "p2"})
 
 	// a report on the first part overtakes the sender's write, and reports on both parts land in the same batch
 	changes, err := models.WriteStatusUpdates(ctx, rt, []*models.StatusUpdate{
@@ -821,7 +821,7 @@ func TestWriteStatusUpdatesSegmentReportsSameBatch(t *testing.T) {
 
 	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(map[string]any{"p1": "D", "p2": "D"})
 	assertdb.Query(t, rt.DB, `SELECT status, external_identifier, array_to_string(log_uuids, ',') AS logs FROM msgs_msg WHERE uuid = $1`, msgUUID).
-		Columns(map[string]any{"status": "D", "external_identifier": "p1", "logs": "019a6e53-e1e8-7df7-a264-ce2372824e1d"})
+		Columns(map[string]any{"status": "D", "external_identifier": nil, "logs": "019a6e53-e1e8-7df7-a264-ce2372824e1d"})
 }
 
 func TestWriteStatusUpdatesPartReportByUUID(t *testing.T) {
@@ -844,7 +844,7 @@ func TestWriteStatusUpdatesPartReportByUUID(t *testing.T) {
 	newClog := func() *models.ChannelLog { return models.NewChannelLog(models.ChannelLogTypeMsgStatus, kn, nil, nil) }
 
 	sent := models.NewStatusUpdate(kn, msgUUID, models.MsgStatusWired, newClog())
-	sent.SetSentExternalIDs([]string{"p1", "p2"}, true)
+	sent.SetSentExternalIDs([]string{"p1", "p2"})
 	write(sent)
 
 	// a report keyed by msg UUID which says which part it's about is recorded on that part's segment
@@ -852,16 +852,16 @@ func TestWriteStatusUpdatesPartReportByUUID(t *testing.T) {
 
 	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(map[string]any{"p1": "W", "p2": "D"})
 	assertdb.Query(t, rt.DB, `SELECT status, external_identifier, cardinality(log_uuids) AS logs FROM msgs_msg WHERE uuid = $1`, msgUUID).
-		Columns(map[string]any{"status": "W", "external_identifier": "p1", "logs": int64(1)})
+		Columns(map[string]any{"status": "W", "external_identifier": nil, "logs": int64(1)})
 
 	write(models.NewStatusUpdate(kn, msgUUID, models.MsgStatusDelivered, newClog()).WithPartID("p1"))
 	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msgUUID).Returns("D")
 
-	// an errored report on a part goes to the msg, but doesn't replace its external ID
+	// an errored report on a part goes to the msg, without its external ID
 	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'W' WHERE uuid = $1`, msgUUID)
 	write(models.NewStatusUpdate(kn, msgUUID, models.MsgStatusErrored, newClog()).WithPartID("p2"))
 	assertdb.Query(t, rt.DB, `SELECT status, external_identifier FROM msgs_msg WHERE uuid = $1`, msgUUID).
-		Columns(map[string]any{"status": "E", "external_identifier": "p1"})
+		Columns(map[string]any{"status": "E", "external_identifier": nil})
 
 	// and one without a part ID keeps writing to the msg alone
 	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'W' WHERE uuid = $1`, msgUUID)
@@ -928,12 +928,7 @@ func TestSetSentExternalIDs(t *testing.T) {
 	assert.NoError(t, err)
 
 	s := models.NewStatusUpdate(kn, "0199df0f-9f82-7689-b02d-f34105991321", models.MsgStatusWired, models.NewChannelLog(models.ChannelLogTypeMsgSend, kn, nil, nil))
-	s.SetSentExternalIDs([]string{"", "p1", "p2", "p1"}, true)
+	s.SetSentExternalIDs([]string{"", "p1", "p2", "p1"})
 	assert.Equal(t, []string{"p1", "p2"}, s.SentExternalIDs())
-	assert.Equal(t, "p1", s.ExternalIdentifier())
-
-	// a provider which doesn't report on its parts only gives the msg its external ID
-	s.SetSentExternalIDs([]string{"p1", "p2"}, false)
-	assert.Nil(t, s.SentExternalIDs())
-	assert.Equal(t, "p1", s.ExternalIdentifier())
+	assert.Equal(t, "", s.ExternalIdentifier())
 }
