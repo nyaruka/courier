@@ -46,6 +46,11 @@ type requeueTest struct {
 
 // newRequeueTest sets up a channel whose sends go to the given provider
 func newRequeueTest(t *testing.T, provider http.RoundTripper) *requeueTest {
+	return newRequeueTestWithConfig(t, provider, map[string]any{})
+}
+
+// newRequeueTestWithConfig sets up a channel with the given config whose sends go to the given provider
+func newRequeueTestWithConfig(t *testing.T, provider http.RoundTripper, config map[string]any) *requeueTest {
 	ctx, rt := testsuite.Runtime(t)
 	testsuite.ResetDB(t, rt)
 	testsuite.ResetValkey(t, rt)
@@ -55,7 +60,7 @@ func newRequeueTest(t *testing.T, provider http.RoundTripper) *requeueTest {
 
 	channels.ActivateHandler(test.NewMockHandler(rt, &channels.Routes{}))
 
-	channel := test.NewMockChannel("e4bb1578-29da-4fa5-a214-9da19dd24230", "MCK", "2021", "US", []string{urns.Phone.Prefix}, map[string]any{})
+	channel := test.NewMockChannel("e4bb1578-29da-4fa5-a214-9da19dd24230", "MCK", "2021", "US", []string{urns.Phone.Prefix}, config)
 	testsuite.InsertChannel(t, rt, channel)
 
 	foreman := sender.NewForeman(rt, 4)

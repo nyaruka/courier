@@ -83,9 +83,10 @@ type handler struct {
 	handlers.BaseHandler
 }
 
-// ReportsStatus declares that the provider reports on sent messages
-func (h *handler) ReportsStatus(*models.Channel) bool {
-	return true
+// ReportsStatus declares that the provider reports on sent messages, except for Instagram which sends no delivery
+// reports
+func (h *handler) ReportsStatus(ch *models.Channel) bool {
+	return ch.ChannelType() != "IG"
 }
 
 // https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/components#notification-payload-object
