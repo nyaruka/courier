@@ -1,3 +1,9 @@
+## v26.3.88 (2026-12-01)
+ * Stop writing sent, delivered and read reports on segments to their messages
+ * Pick up reports which overtake the sender within its own write
+ * Fail errored messages on a failed part
+ * Restore the test of plain msg UUID reports
+
 ## v26.3.87 (2026-12-01)
  * Record Twilio status callbacks on the reported part's segment
  * Record Viber message tokens and MessageBird report IDs as parts, tolerating unparseable Viber tokens
