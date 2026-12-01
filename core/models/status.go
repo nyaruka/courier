@@ -82,7 +82,9 @@ var segmentStatuses = map[MsgStatus]bool{
 }
 
 // WithPartID identifies the part of the message that a report keyed by msg UUID is about, by the external ID the
-// provider gave it, so that the report is recorded on that part's segment like a report keyed by external ID
+// provider gave it, so that the report is recorded on that part's segment like a report keyed by external ID. The ID
+// must be exactly what the sender recorded for that part, as any other value becomes a segment of its own which holds
+// the msg's status back.
 func (s *StatusUpdate) WithPartID(externalID string) *StatusUpdate {
 	s.ExternalIdentifier_ = externalID
 	s.ByExternalID_ = externalID != ""

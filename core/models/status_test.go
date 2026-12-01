@@ -868,4 +868,11 @@ func TestWriteStatusUpdatesPartReportByUUID(t *testing.T) {
 	write(models.NewStatusUpdate(kn, msgUUID, models.MsgStatusSent, newClog()).WithPartID(""))
 	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msgUUID).Returns("S")
 	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(map[string]any{"p1": "D", "p2": "D"})
+
+	// a msg with no segments, e.g. sent before they were recorded, gets one from the report and still moves forward
+	rt.DB.MustExec(`DELETE FROM msgs_msgsegment`)
+	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'W' WHERE uuid = $1`, msgUUID)
+	write(models.NewStatusUpdate(kn, msgUUID, models.MsgStatusDelivered, newClog()).WithPartID("p3"))
+	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(map[string]any{"p3": "D"})
+	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msgUUID).Returns("D")
 }
