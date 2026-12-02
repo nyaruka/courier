@@ -61,7 +61,7 @@ func TestGetContactDeleted(t *testing.T) {
 	assert.Equal(t, models.ContactID(100), contact.ID_)
 
 	// a deleted contact isn't found by its URN
-	rt.DB.MustExec(`UPDATE contacts_contact SET is_active = FALSE, deleted_on = NOW() WHERE id = 100`)
+	rt.DB.MustExec(`UPDATE contacts_contact SET deleted_on = NOW() WHERE id = 100`)
 
 	assert.Nil(t, getContact())
 }
