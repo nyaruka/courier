@@ -32,7 +32,6 @@ import (
 	"github.com/nyaruka/gocommon/urns"
 	"github.com/nyaruka/gocommon/uuids"
 	"github.com/nyaruka/null/v3"
-	"github.com/nyaruka/vkutil"
 	"github.com/nyaruka/vkutil/assertvk"
 	"github.com/stretchr/testify/suite"
 )
@@ -531,7 +530,7 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	// a report which overtakes the sender's write is found from the external ID the sender cached, and recorded on its
 	// segment, but can't change the msg yet
 	vc := ts.rt.VK.Get()
-	err := vkutil.NewIntervalHash("sent-external-ids", time.Hour, 2).Set(ctx, vc, fmt.Sprintf("%d|ext1", channel.ID()), "0199df0f-9f82-7689-b02d-f34105991321")
+	err := models.SentExternalIDs.Set(ctx, vc, fmt.Sprintf("%d|ext1", channel.ID()), "0199df0f-9f82-7689-b02d-f34105991321")
 	vc.Close()
 	ts.Require().NoError(err)
 	updateStatusByExtID("ext1", models.MsgStatusSent)

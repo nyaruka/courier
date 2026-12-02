@@ -13,6 +13,7 @@ var (
 	AppendableContactURNs = appendableContactURNs
 	WriteMsgToDB          = writeMsgToDB
 	InsertTimeoutFire     = insertTimeoutFire
+	SentExternalIDs       = sentExternalIDs
 )
 
 // SetURNSleep enables or disables the artificial sleep used to test URN creation races
