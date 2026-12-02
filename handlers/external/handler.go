@@ -268,7 +268,7 @@ func (h *handler) receiveStatus(ctx context.Context, statusString string, channe
 		return handlers.UnknownStatusError(statusMappings, statusString)
 	}
 
-	in.Status(models.NewStatusUpdate(channel, models.MsgUUID(msgUUID), msgStatus, clog).AsSinglePart())
+	in.Status(models.NewStatusUpdate(channel, models.MsgUUID(msgUUID), msgStatus, clog))
 	return nil
 }
 

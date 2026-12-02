@@ -112,7 +112,7 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 		return channels.Ignore("ignoring sent report (message aready wired)")
 	}
 
-	status := models.NewStatusUpdate(channel, form.UUID, msgStatus, clog).AsSinglePart()
+	status := models.NewStatusUpdate(channel, form.UUID, msgStatus, clog)
 	in.Status(status)
 	return nil
 }

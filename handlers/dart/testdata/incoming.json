@@ -85,8 +85,7 @@
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
                 "external_identifier": "019a0719-ac96-7eb9-a837-cac215164834",
                 "status": "D",
-                "log_uuid": "019a9405-84c8-7000-a071-1bb56436b1db",
-                "by_external_id": true
+                "log_uuid": "019a9405-84c8-7000-a071-1bb56436b1db"
             }
         ],
         "log": {
@@ -108,8 +107,7 @@
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
                 "external_identifier": "019a0719-ac96-7eb9-a837-cac215164834",
                 "status": "D",
-                "log_uuid": "019a9c0f-9fc8-7000-aee2-3beacb9b6491",
-                "by_external_id": true
+                "log_uuid": "019a9c0f-9fc8-7000-aee2-3beacb9b6491"
             }
         ],
         "log": {
@@ -131,8 +129,7 @@
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
                 "external_identifier": "019a0719-ac96-7eb9-a837-cac215164834",
                 "status": "F",
-                "log_uuid": "019aee08-6d28-7000-ba9a-8c34955ac51e",
-                "by_external_id": true
+                "log_uuid": "019aee08-6d28-7000-ba9a-8c34955ac51e"
             }
         ],
         "log": {

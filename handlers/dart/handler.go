@@ -113,7 +113,7 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 		return fmt.Errorf("parsing failed: messageid '%s' is not a UUID", form.MessageID)
 	}
 
-	status := models.NewStatusUpdate(channel, models.MsgUUID(msgUUID), msgStatus, clog).AsSinglePart()
+	status := models.NewStatusUpdate(channel, models.MsgUUID(msgUUID), msgStatus, clog)
 	in.Status(status)
 	return nil
 }
