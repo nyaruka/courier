@@ -1,3 +1,11 @@
+## v26.3.90 (2026-12-02)
+ * Look up status reports by message UUID by default instead of the external identifier stored on messages
+ * Make handlers' status reports keyed by message UUID and part reports by default
+ * Stop part reports updating messages stored past wired
+ * Still fail messages stored past wired on a failed part
+ * Ignore MessageBird reports with no id
+ * Simplify resolving statuses by segment and share the sent external IDs cache with tests
+
 ## v26.3.89 (2026-12-02)
  * Read contact deleted_on instead of is_active
 
