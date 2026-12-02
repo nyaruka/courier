@@ -1,3 +1,6 @@
+## v26.3.89 (2026-12-02)
+ * Read contact deleted_on instead of is_active
+
 ## v26.3.88 (2026-12-01)
  * Stop writing sent, delivered and read reports on segments to their messages
  * Pick up reports which overtake the sender within its own write
