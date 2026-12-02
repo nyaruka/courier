@@ -818,16 +818,17 @@ func TestWriteStatusUpdatesSegments(t *testing.T) {
 	assertMsg(msg2, "W", 1)
 	assertHistory(string(msg2) + ":D")
 
-	// a msg sent before segments were recorded is resolved by its own external ID, and gets a segment for it
+	// a msg sent before segments were recorded can't be found by its own external ID
 	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'W', external_identifier = 'old1' WHERE uuid = $1`, msg3)
 	report("old1", models.MsgStatusSent)
-	assertdb.Query(t, rt.DB, `SELECT status, external_identifier FROM msgs_msg WHERE uuid = $1`, msg3).Columns(map[string]any{"status": "W", "external_identifier": "old1"})
-	assertSegments(msg3, map[string]any{"old1": "S"})
-	assertHistory(string(msg3) + ":S")
+	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msg3).Returns("W")
+	assertSegments(msg3, map[string]any{})
+	assertHistory()
 
-	// and if it was given a status past wired before statuses were derived from segments, it still takes them
+	// but if it was given a status past wired before statuses were derived from segments, it still takes them
 	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'S' WHERE uuid = $1`, msg3)
-	report("old1", models.MsgStatusDelivered)
+	rt.DB.MustExec(`INSERT INTO msgs_msgsegment(channel_id, external_identifier, msg_id, status) SELECT channel_id, 'old2', id, 'S' FROM msgs_msg WHERE uuid = $1`, msg3)
+	report("old2", models.MsgStatusDelivered)
 	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msg3).Returns("D")
 	assertHistory(string(msg3) + ":D")
 

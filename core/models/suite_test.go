@@ -32,6 +32,7 @@ import (
 	"github.com/nyaruka/gocommon/urns"
 	"github.com/nyaruka/gocommon/uuids"
 	"github.com/nyaruka/null/v3"
+	"github.com/nyaruka/vkutil"
 	"github.com/nyaruka/vkutil/assertvk"
 	"github.com/stretchr/testify/suite"
 )
@@ -492,7 +493,8 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	ts.Equal(m.ExternalIdentifier, null.String("ext2"))
 	ts.Equal([]string(nil), []string(m.LogUUIDs))
 
-	// update to FAILED using external id
+	// update to FAILED using the external id of its segment
+	ts.rt.DB.MustExec(`INSERT INTO msgs_msgsegment(channel_id, external_identifier, msg_id, status) VALUES($1, 'ext1', $2, 'W')`, channel.ID(), 10000)
 	clog5 := updateStatusByExtID("ext1", models.MsgStatusFailed)
 
 	m = testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df0f-9f82-7689-b02d-f34105991321")
@@ -526,7 +528,12 @@ func (ts *ModelsTestSuite) TestMsgStatus() {
 	ts.rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', sent_on = NULL WHERE id = $1`, 10000)
 	ts.rt.DB.MustExec(`DELETE FROM msgs_msgsegment WHERE msg_id = $1`, 10000)
 
-	// a report which overtakes the sender's write is recorded on its segment, but can't change the msg yet
+	// a report which overtakes the sender's write is found from the external ID the sender cached, and recorded on its
+	// segment, but can't change the msg yet
+	vc := ts.rt.VK.Get()
+	err := vkutil.NewIntervalHash("sent-external-ids", time.Hour, 2).Set(ctx, vc, fmt.Sprintf("%d|ext1", channel.ID()), "0199df0f-9f82-7689-b02d-f34105991321")
+	vc.Close()
+	ts.Require().NoError(err)
 	updateStatusByExtID("ext1", models.MsgStatusSent)
 
 	m = testsuite.ReadDBMsg(ts.T(), ts.rt, "0199df0f-9f82-7689-b02d-f34105991321")

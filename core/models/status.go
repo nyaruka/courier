@@ -326,12 +326,6 @@ SELECT m.uuid, sg.channel_id, sg.external_identifier
   JOIN msgs_msg m ON m.id = sg.msg_id
  WHERE (sg.channel_id, sg.external_identifier) IN (VALUES(:channel_id::int, :external_identifier))`
 
-// messages sent before segments were recorded can only be found by the external identifier of their first part
-const sqlResolveStatusByExternalIdentifier = `
-SELECT uuid, channel_id, external_identifier
-  FROM msgs_msg
- WHERE (channel_id, external_identifier) IN (VALUES(:channel_id::int, :external_identifier))`
-
 // tries to resolve msg UUIDs for the given statuses using their external identifiers
 func resolveStatusUpdateByExternalIdentifier(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) error {
 	rc := rt.VK.Get()
@@ -362,15 +356,7 @@ func resolveStatusUpdateByExternalIdentifier(ctx context.Context, rt *runtime.Ru
 		return nil
 	}
 
-	notInCache, err = resolveStatusUpdatesByQuery(ctx, rt, sqlResolveStatusBySegment, notInCache)
-	if err != nil {
-		return err
-	}
-	if len(notInCache) == 0 {
-		return nil
-	}
-
-	_, err = resolveStatusUpdatesByQuery(ctx, rt, sqlResolveStatusByExternalIdentifier, notInCache)
+	_, err = resolveStatusUpdatesByQuery(ctx, rt, sqlResolveStatusBySegment, notInCache)
 	return err
 }
 
