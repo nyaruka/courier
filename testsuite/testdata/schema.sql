@@ -39,7 +39,6 @@ CREATE TABLE channels_channel (
 DROP TABLE IF EXISTS contacts_contact CASCADE;
 CREATE TABLE contacts_contact (
     id serial primary key,
-    is_active boolean NOT NULL,
     deleted_on timestamp with time zone,
     created_on timestamp with time zone NOT NULL,
     modified_on timestamp with time zone NOT NULL,
