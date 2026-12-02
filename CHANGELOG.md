@@ -1,3 +1,6 @@
+## v26.3.91 (2026-12-02)
+ * Stop writing contacts_contact.is_active
+
 ## v26.3.90 (2026-12-02)
  * Look up status reports by message UUID by default instead of the external identifier stored on messages
  * Make handlers' status reports keyed by message UUID and part reports by default
