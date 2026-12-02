@@ -123,7 +123,7 @@ WHERE
 	u.identity = $1 AND
 	u.contact_id = c.id AND
 	u.org_id = $2 AND
-	c.is_active = TRUE
+	c.deleted_on IS NULL
 `
 
 // GetContact returns (or creates) the contact for the passed in channel and URN. A contact it creates is queued to
