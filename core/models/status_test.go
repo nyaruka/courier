@@ -53,12 +53,11 @@ func TestWriteStatusUpdates(t *testing.T) {
 			LogUUID:      "019a6e62-81b9-79e5-b654-56e6094692a6",
 		},
 		{
-			ChannelUUID_:        "dbc126ed-66bc-4e28-b67b-81dc3327c95d",
-			ChannelID_:          10,
-			MsgUUID_:            "019bb29e-b2c6-7e5f-b980-ccb3e9e21fbc", // message 3 - outgoing message
-			Status_:             models.MsgStatusSent,
-			LogUUID:             "019bb2a0-e472-7689-9f80-cb44bd0c7062",
-			ExternalIdentifier_: "new-long-external-id",
+			ChannelUUID_: "dbc126ed-66bc-4e28-b67b-81dc3327c95d",
+			ChannelID_:   10,
+			MsgUUID_:     "019bb29e-b2c6-7e5f-b980-ccb3e9e21fbc", // message 3 - outgoing message
+			Status_:      models.MsgStatusSent,
+			LogUUID:      "019bb2a0-e472-7689-9f80-cb44bd0c7062",
 		},
 	}
 
@@ -653,7 +652,7 @@ func TestFailedMsgTallies(t *testing.T) {
 
 	writeStatus := func(uuid models.MsgUUID, status models.MsgStatus) {
 		clog := models.NewChannelLog(models.ChannelLogTypeMsgStatus, kn, nil, nil)
-		assert.NoError(t, models.WriteStatusUpdate(ctx, rt, models.NewStatusUpdate(kn, uuid, status, clog)))
+		assert.NoError(t, models.WriteStatusUpdate(ctx, rt, models.NewSendStatusUpdate(kn, uuid, status, clog)))
 		models.FlushStatusWriter()
 	}
 
@@ -695,7 +694,7 @@ func TestFailedMsgTallies(t *testing.T) {
 		{kn, "0199df10-10dc-7e6e-834b-3d959ece93b2"},
 	} {
 		clog := models.NewChannelLog(models.ChannelLogTypeMsgStatus, s.channel, nil, nil)
-		assert.NoError(t, models.WriteStatusUpdate(ctx, rt, models.NewStatusUpdate(s.channel, s.uuid, models.MsgStatusFailed, clog)))
+		assert.NoError(t, models.WriteStatusUpdate(ctx, rt, models.NewSendStatusUpdate(s.channel, s.uuid, models.MsgStatusFailed, clog)))
 	}
 	models.FlushStatusWriter()
 
@@ -744,7 +743,7 @@ func TestWriteStatusUpdatesSegments(t *testing.T) {
 	}
 	sent := func(msgUUID models.MsgUUID, extIDs ...string) {
 		clog := models.NewChannelLog(models.ChannelLogTypeMsgSend, kn, nil, nil)
-		s := models.NewStatusUpdate(kn, msgUUID, models.MsgStatusWired, clog)
+		s := models.NewSendStatusUpdate(kn, msgUUID, models.MsgStatusWired, clog)
 		s.SetSentExternalIDs(extIDs)
 		writeStatus(s)
 	}
@@ -825,12 +824,18 @@ func TestWriteStatusUpdatesSegments(t *testing.T) {
 	assertSegments(msg3, map[string]any{})
 	assertHistory()
 
-	// but if it was given a status past wired before statuses were derived from segments, it still takes them
+	// and one given a status past wired before statuses were derived from segments only has its segment updated
 	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'S' WHERE uuid = $1`, msg3)
 	rt.DB.MustExec(`INSERT INTO msgs_msgsegment(channel_id, external_identifier, msg_id, status) SELECT channel_id, 'old2', id, 'S' FROM msgs_msg WHERE uuid = $1`, msg3)
 	report("old2", models.MsgStatusDelivered)
-	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msg3).Returns("D")
-	assertHistory(string(msg3) + ":D")
+	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msg3).Returns("S")
+	assertSegments(msg3, map[string]any{"old2": "D"})
+	assertHistory()
+
+	// but a failed part still fails it
+	report("old2", models.MsgStatusFailed)
+	assertdb.Query(t, rt.DB, `SELECT status, folder FROM msgs_msg WHERE uuid = $1`, msg3).Columns(map[string]any{"status": "F", "folder": "X"})
+	assertHistory(string(msg3) + ":F")
 
 	// a msg which is sent again loses the segments of its earlier attempt
 	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q' WHERE uuid = $1`, msg1)
@@ -857,7 +862,7 @@ func TestWriteStatusUpdatesSegmentReportsSameBatch(t *testing.T) {
 	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', external_identifier = NULL, log_uuids = '{}' WHERE uuid = $1`, msgUUID)
 
 	newStatus := func(status models.MsgStatus, extID string, logUUID svclogs.UUID) *models.StatusUpdate {
-		return &models.StatusUpdate{ChannelUUID_: "dbc126ed-66bc-4e28-b67b-81dc3327c95d", ChannelID_: 10, MsgUUID_: msgUUID, Status_: status, ExternalIdentifier_: extID, LogUUID: logUUID, ByExternalID_: extID != ""}
+		return &models.StatusUpdate{ChannelUUID_: "dbc126ed-66bc-4e28-b67b-81dc3327c95d", ChannelID_: 10, MsgUUID_: msgUUID, Status_: status, ExternalIdentifier_: extID, LogUUID: logUUID}
 	}
 	changeStatuses := func(changes []*models.StatusChange) []models.MsgStatus {
 		statuses := make([]models.MsgStatus, len(changes))
@@ -932,7 +937,7 @@ func TestWriteStatusUpdatesPartReportByUUID(t *testing.T) {
 	}
 	newClog := func() *models.ChannelLog { return models.NewChannelLog(models.ChannelLogTypeMsgStatus, kn, nil, nil) }
 
-	sent := models.NewStatusUpdate(kn, msgUUID, models.MsgStatusWired, newClog())
+	sent := models.NewSendStatusUpdate(kn, msgUUID, models.MsgStatusWired, newClog())
 	sent.SetSentExternalIDs([]string{"p1", "p2"})
 	write(sent)
 	readStatusHistory(t, rt)
@@ -954,11 +959,12 @@ func TestWriteStatusUpdatesPartReportByUUID(t *testing.T) {
 	assertdb.Query(t, rt.DB, `SELECT status, external_identifier FROM msgs_msg WHERE uuid = $1`, msgUUID).
 		Columns(map[string]any{"status": "E", "external_identifier": nil})
 
-	// and one without a part ID keeps writing to the msg alone
+	// and one without a part ID is recorded on a segment for the whole msg
 	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'W' WHERE uuid = $1`, msgUUID)
 	write(models.NewStatusUpdate(kn, msgUUID, models.MsgStatusSent, newClog()).WithPartID(""))
-	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msgUUID).Returns("S")
-	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(map[string]any{"p1": "D", "p2": "D"})
+	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msgUUID).Returns("W")
+	assertdb.Query(t, rt.DB, `SELECT external_identifier, status FROM msgs_msgsegment`).Map(map[string]any{"p1": "D", "p2": "D", string(msgUUID): "S"})
+	rt.DB.MustExec(`DELETE FROM msgs_msgsegment WHERE external_identifier = $1`, string(msgUUID))
 
 	// a wired msg with no segments, e.g. sent before they were recorded, gets one from the report
 	rt.DB.MustExec(`DELETE FROM msgs_msgsegment`)
@@ -1005,22 +1011,22 @@ func TestWriteStatusUpdatesSinglePart(t *testing.T) {
 	}
 
 	// a send which returned no external IDs records no segments
-	write(models.NewStatusUpdate(kn, msg1, models.MsgStatusWired, newClog()))
+	write(models.NewSendStatusUpdate(kn, msg1, models.MsgStatusWired, newClog()))
 	assertSegments(msg1, map[string]any{})
 	readStatusHistory(t, rt)
 
 	// a report on the whole msg is recorded on a segment keyed by its UUID, which the msg takes the status of
-	write(models.NewStatusUpdate(kn, msg1, models.MsgStatusSent, newClog()).AsSinglePart())
+	write(models.NewStatusUpdate(kn, msg1, models.MsgStatusSent, newClog()))
 	assertSegments(msg1, map[string]any{string(msg1): "S"})
-	write(models.NewStatusUpdate(kn, msg1, models.MsgStatusDelivered, newClog()).AsSinglePart())
+	write(models.NewStatusUpdate(kn, msg1, models.MsgStatusDelivered, newClog()))
 	assertSegments(msg1, map[string]any{string(msg1): "D"})
 	assertdb.Query(t, rt.DB, `SELECT status, external_identifier, cardinality(log_uuids) AS logs FROM msgs_msg WHERE uuid = $1`, msg1).
 		Columns(map[string]any{"status": "W", "external_identifier": nil, "logs": int64(1)})
 	assert.Equal(t, []string{string(msg1) + ":D", string(msg1) + ":S"}, readStatusHistory(t, rt))
 
 	// an errored report still goes to the msg alone
-	write(models.NewStatusUpdate(kn, msg2, models.MsgStatusWired, newClog()))
-	write(models.NewStatusUpdate(kn, msg2, models.MsgStatusErrored, newClog()).AsSinglePart())
+	write(models.NewSendStatusUpdate(kn, msg2, models.MsgStatusWired, newClog()))
+	write(models.NewStatusUpdate(kn, msg2, models.MsgStatusErrored, newClog()))
 	assertSegments(msg2, map[string]any{})
 	assertdb.Query(t, rt.DB, `SELECT status, external_identifier FROM msgs_msg WHERE uuid = $1`, msg2).
 		Columns(map[string]any{"status": "E", "external_identifier": nil})
@@ -1032,7 +1038,7 @@ func TestSetSentExternalIDs(t *testing.T) {
 	kn, err := models.GetChannel(ctx, "KN", "dbc126ed-66bc-4e28-b67b-81dc3327c95d")
 	assert.NoError(t, err)
 
-	s := models.NewStatusUpdate(kn, "0199df0f-9f82-7689-b02d-f34105991321", models.MsgStatusWired, models.NewChannelLog(models.ChannelLogTypeMsgSend, kn, nil, nil))
+	s := models.NewSendStatusUpdate(kn, "0199df0f-9f82-7689-b02d-f34105991321", models.MsgStatusWired, models.NewChannelLog(models.ChannelLogTypeMsgSend, kn, nil, nil))
 	s.SetSentExternalIDs([]string{"", "p1", "p2", "p1"})
 	assert.Equal(t, []string{"p1", "p2"}, s.SentExternalIDs())
 	assert.Equal(t, "", s.ExternalIdentifier())

@@ -169,7 +169,7 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 	// channel, and message UUIDs are unguessable, so like any status callback the exposure is a leaked UUID
 	status := reportableStatuses[payload.Status]
 	for _, msgUUID := range payload.MsgUUIDs {
-		in.Status(models.NewStatusUpdate(channel, msgUUID, status, clog).AsSinglePart())
+		in.Status(models.NewStatusUpdate(channel, msgUUID, status, clog))
 	}
 	return nil
 }

@@ -218,8 +218,7 @@
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
                 "external_identifier": "b6aae1b5dfb2427a8f7ea6a717ba31a9",
                 "status": "S",
-                "log_uuid": "0199f028-0e48-7000-82fd-5b92b67a3e7e",
-                "by_external_id": true
+                "log_uuid": "0199f028-0e48-7000-82fd-5b92b67a3e7e"
             }
         ],
         "log": {
@@ -252,8 +251,7 @@
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
                 "external_identifier": "b6aae1b5dfb2427a8f7ea6a717ba31a9",
                 "status": "F",
-                "log_uuid": "019a1d7d-47c8-7000-8243-66c97bc6108c",
-                "by_external_id": true
+                "log_uuid": "019a1d7d-47c8-7000-8243-66c97bc6108c"
             }
         ],
         "events": [
@@ -322,6 +320,27 @@
         }
     },
     {
+        "label": "ID Missing",
+        "url": "/c/mbd/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/status?datacoding=plain&mccmnc=310010&messageLength=4&messagePartCount=1&ported=0&price%5Bamount%5D=0.000&price%5Bcurrency%5D=USD&recipient=18885551515&reference=019a0719-ac96-7eb9-a837-cac215164834&statusDatetime=2023-07-28T17%3A57%3A12%2B00%3A00&status=delivered",
+        "unsigned": true,
+        "response": {
+            "status": 200,
+            "body": {
+                "message": "Ignored",
+                "data": [
+                    {
+                        "type": "info",
+                        "info": "no msg id, ignoring"
+                    }
+                ]
+            }
+        },
+        "log": {
+            "type": "msg_status",
+            "errors": []
+        }
+    },
+    {
         "label": "Status URL check",
         "url": "/c/mbd/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/status",
         "unsigned": true,
@@ -367,8 +386,7 @@
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
                 "external_identifier": "b6aae1b5dfb2427a8f7ea6a717ba31a9",
                 "status": "S",
-                "log_uuid": "019af874-45e8-7000-92e5-a5929ed0bd71",
-                "by_external_id": true
+                "log_uuid": "019af874-45e8-7000-92e5-a5929ed0bd71"
             }
         ],
         "log": {
@@ -406,8 +424,7 @@
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
                 "external_identifier": "b6aae1b5dfb2427a8f7ea6a717ba31a9",
                 "status": "F",
-                "log_uuid": "019a51dd-2da8-7000-bfdc-5dbfebd7beb8",
-                "by_external_id": true
+                "log_uuid": "019a51dd-2da8-7000-bfdc-5dbfebd7beb8"
             }
         ],
         "log": {

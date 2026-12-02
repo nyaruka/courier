@@ -110,7 +110,7 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 		return handlers.UnknownStatusError(statusMapping, form.Status)
 	}
 
-	status := models.NewStatusUpdate(channel, models.MsgUUID(form.RetID), msgStatus, clog).AsSinglePart()
+	status := models.NewStatusUpdate(channel, models.MsgUUID(form.RetID), msgStatus, clog)
 	in.Status(status)
 	return nil
 }

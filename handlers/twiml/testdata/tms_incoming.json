@@ -399,8 +399,7 @@
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
                 "external_identifier": "SMe287d7109a5a925f182f0e07fe5b223b",
                 "status": "D",
-                "log_uuid": "019b39b1-52a8-7000-ab93-b307ea9699db",
-                "by_external_id": true
+                "log_uuid": "019b39b1-52a8-7000-ab93-b307ea9699db"
             }
         ],
         "log": {

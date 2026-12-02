@@ -229,12 +229,12 @@ func (w *Sender) sendMessage(msg *models.MsgOut) {
 
 	if handler == nil {
 		// if there's no handler, create a FAILED status for it
-		status = models.NewStatusUpdate(msg.Channel(), msg.UUID(), models.MsgStatusFailed, clog)
+		status = models.NewSendStatusUpdate(msg.Channel(), msg.UUID(), models.MsgStatusFailed, clog)
 		log.Error(fmt.Sprintf("unable to find handler for channel type: %s", msg.Channel().ChannelType()))
 
 	} else if sent {
 		// if this message was already sent, create a WIRED status for it
-		status = models.NewStatusUpdate(msg.Channel(), msg.UUID(), models.MsgStatusWired, clog)
+		status = models.NewSendStatusUpdate(msg.Channel(), msg.UUID(), models.MsgStatusWired, clog)
 		log.Warn("duplicate send, marking as wired")
 
 	} else {
@@ -311,7 +311,7 @@ func (w *Sender) sendByHandler(ctx context.Context, h channels.Handler, m *model
 		cancel()
 	}
 
-	status := models.NewStatusUpdate(m.Channel(), m.UUID(), models.MsgStatusWired, clog)
+	status := models.NewSendStatusUpdate(m.Channel(), m.UUID(), models.MsgStatusWired, clog)
 
 	if h.ReportsStatus(m.Channel()) {
 		status.SetSentExternalIDs(res.ExternalIDs())
