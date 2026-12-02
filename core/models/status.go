@@ -326,12 +326,6 @@ SELECT m.uuid, sg.channel_id, sg.external_identifier
   JOIN msgs_msg m ON m.id = sg.msg_id
  WHERE (sg.channel_id, sg.external_identifier) IN (VALUES(:channel_id::int, :external_identifier))`
 
-// messages sent before segments were recorded can only be found by the external identifier of their first part
-const sqlResolveStatusByExternalIdentifier = `
-SELECT uuid, channel_id, external_identifier
-  FROM msgs_msg
- WHERE (channel_id, external_identifier) IN (VALUES(:channel_id::int, :external_identifier))`
-
 // tries to resolve msg UUIDs for the given statuses using their external identifiers
 func resolveStatusUpdateByExternalIdentifier(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) error {
 	rc := rt.VK.Get()
@@ -362,21 +356,11 @@ func resolveStatusUpdateByExternalIdentifier(ctx context.Context, rt *runtime.Ru
 		return nil
 	}
 
-	notInCache, err = resolveStatusUpdatesByQuery(ctx, rt, sqlResolveStatusBySegment, notInCache)
-	if err != nil {
-		return err
-	}
-	if len(notInCache) == 0 {
-		return nil
-	}
-
-	_, err = resolveStatusUpdatesByQuery(ctx, rt, sqlResolveStatusByExternalIdentifier, notInCache)
-	return err
+	return resolveStatusUpdatesBySegment(ctx, rt, notInCache)
 }
 
-// sets msg UUIDs on the given statuses from a query which looks them up by channel and external ID, returning those
-// that it didn't find
-func resolveStatusUpdatesByQuery(ctx context.Context, rt *runtime.Runtime, query string, statuses []*StatusUpdate) ([]*StatusUpdate, error) {
+// sets msg UUIDs on the given statuses from the segments with their channel and external IDs
+func resolveStatusUpdatesBySegment(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) error {
 	// create a mapping of channel id + external id -> statuses
 	statusesByExt := make(map[segmentKey][]*StatusUpdate, len(statuses))
 	for _, s := range statuses {
@@ -384,14 +368,14 @@ func resolveStatusUpdatesByQuery(ctx context.Context, rt *runtime.Runtime, query
 		statusesByExt[k] = append(statusesByExt[k], s)
 	}
 
-	sql, params, err := dbutil.BulkSQL(rt.DB, query, statuses)
+	sql, params, err := dbutil.BulkSQL(rt.DB, sqlResolveStatusBySegment, statuses)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	rows, err := rt.DB.QueryContext(ctx, sql, params...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
 
@@ -400,7 +384,7 @@ func resolveStatusUpdatesByQuery(ctx context.Context, rt *runtime.Runtime, query
 
 	for rows.Next() {
 		if err := rows.Scan(&msgUUID, &k.channelID, &k.externalID); err != nil {
-			return nil, fmt.Errorf("error scanning rows: %w", err)
+			return fmt.Errorf("error scanning rows: %w", err)
 		}
 
 		// find the statuses with this channel ID and external ID and update their msg UUID
@@ -408,17 +392,7 @@ func resolveStatusUpdatesByQuery(ctx context.Context, rt *runtime.Runtime, query
 			s.MsgUUID_ = msgUUID
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	unresolved := make([]*StatusUpdate, 0, len(statuses))
-	for _, s := range statuses {
-		if s.MsgUUID_ == "" {
-			unresolved = append(unresolved, s)
-		}
-	}
-	return unresolved, nil
+	return rows.Err()
 }
 
 // identifies a segment, i.e. a part of an outgoing message
