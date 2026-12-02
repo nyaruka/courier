@@ -832,6 +832,11 @@ func TestWriteStatusUpdatesSegments(t *testing.T) {
 	assertSegments(msg3, map[string]any{"old2": "D"})
 	assertHistory()
 
+	// but a failed part still fails it
+	report("old2", models.MsgStatusFailed)
+	assertdb.Query(t, rt.DB, `SELECT status, folder FROM msgs_msg WHERE uuid = $1`, msg3).Columns(map[string]any{"status": "F", "folder": "X"})
+	assertHistory(string(msg3) + ":F")
+
 	// a msg which is sent again loses the segments of its earlier attempt
 	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q' WHERE uuid = $1`, msg1)
 	sent(msg1, "r1", "p1")

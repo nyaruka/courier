@@ -644,9 +644,9 @@ func lockMsgs(ctx context.Context, rt *runtime.Runtime, tx *sqlx.Tx, statuses []
 // A wired message's status is derived from its segments by readers, so a report on one of them only changes the
 // message itself when it fails it, which is kept on the message as it's what puts it in the failed folder. Its other
 // changes are only returned to be recorded in its history. An errored message is still failed by a failed part, rather
-// than retried. And any other message isn't changed at all: one that isn't wired yet because its sender's write hasn't
-// landed has its status picked up by that write (see writeOvertakenStatus), and one whose own status is past wired was
-// sent before statuses were derived from segments.
+// than retried, as is one whose own status is past wired because it was sent before statuses were derived from
+// segments - their other reports only change their segments. And a message that isn't wired yet because its sender's
+// write hasn't landed isn't changed at all, as that write picks up the status (see writeOvertakenStatus).
 func writeSegmentReports(
 	ctx context.Context, rt *runtime.Runtime, tx *sqlx.Tx, statuses []*StatusUpdate,
 ) ([]*StatusUpdate, []*StatusChange, []*contactNewURNs, error) {
@@ -717,7 +717,7 @@ func writeSegmentReports(
 			} else if segmentsStatusRank[r.StatusAfter] > segmentsStatusRank[r.StatusBefore] {
 				changes = append(changes, r.change())
 			}
-		case MsgStatusErrored:
+		case MsgStatusErrored, MsgStatusSent, MsgStatusDelivered, MsgStatusRead:
 			if r.StatusAfter == MsgStatusFailed {
 				msgUpdate()
 			}

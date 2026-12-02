@@ -125,6 +125,11 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 		return handlers.UnknownStatusError(statusMapping, receivedStatus.Status)
 	}
 
+	// without its id we can't tell which part of the message this is about
+	if receivedStatus.ID == "" {
+		return channels.Ignore("no msg id, ignoring")
+	}
+
 	// if the message id was passed explicitely, use that
 	var status *models.StatusUpdate
 	if receivedStatus.Reference != "" {
