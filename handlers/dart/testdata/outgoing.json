@@ -22,6 +22,9 @@
                 }
             }
         ],
+        "external_ids": [
+            "0191e180-7d60-7000-aded-7d8b151cbd5b"
+        ],
         "cost": 1,
         "log_errors": []
     },
@@ -59,6 +62,10 @@
                 }
             }
         ],
+        "external_ids": [
+            "0191e180-7d60-7000-aded-7d8b151cbd5b",
+            "0191e180-7d60-7000-aded-7d8b151cbd5b.2"
+        ],
         "cost": 2,
         "log_errors": []
     },
@@ -87,6 +94,9 @@
                     "Content-Type": "application/x-www-form-urlencoded"
                 }
             }
+        ],
+        "external_ids": [
+            "0191e180-7d60-7000-aded-7d8b151cbd5b"
         ],
         "cost": 1,
         "log_errors": []
