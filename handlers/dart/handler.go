@@ -108,12 +108,13 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 		msgStatus = models.MsgStatusFailed
 	}
 
+	// the messageid is the one we gave the part when sending it, i.e. the msg UUID with a suffix for later parts
 	msgUUID := strings.Split(form.MessageID, ".")[0]
 	if !uuids.Is(msgUUID) {
 		return fmt.Errorf("parsing failed: messageid '%s' is not a UUID", form.MessageID)
 	}
 
-	status := models.NewStatusUpdate(channel, models.MsgUUID(msgUUID), msgStatus, clog)
+	status := models.NewStatusUpdate(channel, models.MsgUUID(msgUUID), msgStatus, clog).WithPartID(form.MessageID)
 	in.Status(status)
 	return nil
 }
@@ -177,6 +178,8 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 		if responseCode != "000" {
 			return channels.ErrFailedWithReason(responseCode, errorCodes[responseCode])
 		}
+
+		res.AddExternalID(messageid)
 	}
 
 	return nil
