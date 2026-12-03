@@ -23,6 +23,7 @@ DROP TABLE IF EXISTS channels_channel CASCADE;
 CREATE TABLE channels_channel (
     id serial primary key,
     is_active boolean NOT NULL,
+    deleted_on timestamp with time zone,
     created_on timestamp with time zone NOT NULL,
     modified_on timestamp with time zone NOT NULL,
     uuid uuid NOT NULL UNIQUE,
