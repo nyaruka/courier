@@ -26,7 +26,7 @@
                     "messages": [
                         {
                             "recipient": "99999999999",
-                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b",
+                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b.000",
                             "sms": {
                                 "originator": "1122",
                                 "content": {
@@ -72,7 +72,7 @@
                     "messages": [
                         {
                             "recipient": "99999999999",
-                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b",
+                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b.000",
                             "sms": {
                                 "originator": "1122",
                                 "content": {
@@ -95,7 +95,7 @@
                     "messages": [
                         {
                             "recipient": "99999999999",
-                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b.2",
+                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b.001",
                             "sms": {
                                 "originator": "1122",
                                 "content": {
@@ -153,7 +153,7 @@
                     "messages": [
                         {
                             "recipient": "18686846481",
-                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b",
+                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b.000",
                             "sms": {
                                 "originator": "1122",
                                 "content": {
@@ -195,7 +195,7 @@
                     "messages": [
                         {
                             "recipient": "250788383383",
-                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b",
+                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b.000",
                             "sms": {
                                 "originator": "1122",
                                 "content": {
@@ -244,7 +244,7 @@
                     "messages": [
                         {
                             "recipient": "250788383383",
-                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b",
+                            "message-id": "0191e180-7d60-7000-aded-7d8b151cbd5b.000",
                             "sms": {
                                 "originator": "1122",
                                 "content": {

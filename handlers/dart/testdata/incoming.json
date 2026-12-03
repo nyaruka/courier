@@ -94,7 +94,29 @@
         }
     },
     {
-        "label": "Valid Status With Part Suffix",
+        "label": "Valid Status For Later Part",
+        "url": "/c/da/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/delivered/?status=10&messageid=019a0719-ac96-7eb9-a837-cac215164834.001",
+        "response": {
+            "status": 200,
+            "body": "000"
+        },
+        "statuses": [
+            {
+                "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                "channel_id": 101,
+                "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
+                "external_identifier": "019a0719-ac96-7eb9-a837-cac215164834.001",
+                "status": "D",
+                "log_uuid": "019aa186-8cc8-7000-a0cb-48b549205337"
+            }
+        ],
+        "log": {
+            "type": "msg_status",
+            "errors": []
+        }
+    },
+    {
+        "label": "Valid Status With Old Part Suffix",
         "url": "/c/da/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/delivered/?status=10&messageid=019a0719-ac96-7eb9-a837-cac215164834.2",
         "response": {
             "status": 200,
@@ -107,7 +129,7 @@
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
                 "external_identifier": "019a0719-ac96-7eb9-a837-cac215164834.2",
                 "status": "D",
-                "log_uuid": "019a9c0f-9fc8-7000-aee2-3beacb9b6491"
+                "log_uuid": "019b02b2-57e8-7000-a585-57427600822b"
             }
         ],
         "log": {
@@ -187,7 +209,7 @@
                 "data": [
                     {
                         "type": "error",
-                        "error": "parsing failed: messageid 'abc' is not a UUID"
+                        "error": "part ID 'abc' doesn't start with a message UUID"
                     }
                 ]
             }

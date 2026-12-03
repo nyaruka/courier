@@ -19,7 +19,6 @@ import (
 	"github.com/nyaruka/gocommon/gsm7"
 	"github.com/nyaruka/gocommon/stringsx"
 	"github.com/nyaruka/gocommon/urns"
-	"github.com/nyaruka/gocommon/uuids"
 )
 
 const (
@@ -108,13 +107,12 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 		msgStatus = models.MsgStatusFailed
 	}
 
-	// the messageid is the one we gave the part when sending it, i.e. the msg UUID with a suffix for later parts
-	msgUUID := strings.Split(form.MessageID, ".")[0]
-	if !uuids.Is(msgUUID) {
-		return fmt.Errorf("parsing failed: messageid '%s' is not a UUID", form.MessageID)
+	msgUUID, err := handlers.ParsePartID(form.MessageID)
+	if err != nil {
+		return err
 	}
 
-	status := models.NewStatusUpdate(channel, models.MsgUUID(msgUUID), msgStatus, clog).WithPartID(form.MessageID)
+	status := models.NewStatusUpdate(channel, msgUUID, msgStatus, clog).WithPartID(form.MessageID)
 	in.Status(status)
 	return nil
 }
@@ -152,10 +150,7 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 			"message":  []string{part},
 		}
 
-		messageid := string(msg.UUID())
-		if i > 0 {
-			messageid = fmt.Sprintf("%s.%d", msg.UUID(), i+1)
-		}
+		messageid := handlers.PartID(msg.UUID(), i)
 		form["messageid"] = []string{messageid}
 
 		partSendURL, _ := url.Parse(sendURL)
