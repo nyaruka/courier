@@ -148,11 +148,7 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 		payload := mtPayload{}
 		message := mtMessage{}
 
-		messageid := string(msg.UUID())
-		if i > 0 {
-			messageid = fmt.Sprintf("%s.%d", msg.UUID(), i+1)
-		}
-		message.MessageID = messageid
+		message.MessageID = handlers.PartID(msg.UUID(), i)
 		message.Recipient = strings.TrimLeft(msg.URN().Path(), "+")
 		message.SMS.Originator = shortCode
 		message.SMS.Content.Text = part
