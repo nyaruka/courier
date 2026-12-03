@@ -24,6 +24,7 @@ func TestInsertContact(t *testing.T) {
 
 	contact := &models.Contact{
 		OrgID_:      1,
+		UUID_:       "2f1c3b0e-6a4d-4f6e-9c4b-3d5e8a7b1c20",
 		Name_:       null.String("Test"),
 		URNID_:      models.NilContactURNID,
 		CreatedBy_:  1,
@@ -37,7 +38,7 @@ func TestInsertContact(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NoError(t, tx.Commit())
 
-	assertdb.Query(t, rt.DB, "SELECT count(*) FROM contacts_contact WHERE org_id = 1 AND name = 'Test'").Returns(1)
+	assertdb.Query(t, rt.DB, "SELECT count(*) FROM contacts_contact WHERE org_id = 1 AND name = 'Test' AND uuid = '2f1c3b0e-6a4d-4f6e-9c4b-3d5e8a7b1c20'").Returns(1)
 }
 
 func TestGetContactDeleted(t *testing.T) {
