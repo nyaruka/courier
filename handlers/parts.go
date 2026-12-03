@@ -12,7 +12,7 @@ import (
 // send but don't give them IDs of their own. Recorded as the part's external ID, it becomes the part's segment. They're
 // fixed length so that they sort in part order.
 func PartID(uuid models.MsgUUID, index int) string {
-	return fmt.Sprintf("%s.%02d", uuid, index)
+	return fmt.Sprintf("%s.%03d", uuid, index)
 }
 
 // ParsePartID returns the UUID of the message that a part ID reported by a provider belongs to. The UUID is all that's

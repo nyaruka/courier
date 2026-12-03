@@ -95,7 +95,7 @@
     },
     {
         "label": "Valid Status For Later Part",
-        "url": "/c/da/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/delivered/?status=10&messageid=019a0719-ac96-7eb9-a837-cac215164834.01",
+        "url": "/c/da/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/delivered/?status=10&messageid=019a0719-ac96-7eb9-a837-cac215164834.001",
         "response": {
             "status": 200,
             "body": "000"
@@ -105,7 +105,7 @@
                 "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
                 "channel_id": 101,
                 "msg_uuid": "019a0719-ac96-7eb9-a837-cac215164834",
-                "external_identifier": "019a0719-ac96-7eb9-a837-cac215164834.01",
+                "external_identifier": "019a0719-ac96-7eb9-a837-cac215164834.001",
                 "status": "D",
                 "log_uuid": "019aa186-8cc8-7000-a0cb-48b549205337"
             }
