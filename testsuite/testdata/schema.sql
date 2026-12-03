@@ -42,7 +42,7 @@ CREATE TABLE contacts_contact (
     deleted_on timestamp with time zone,
     created_on timestamp with time zone NOT NULL,
     modified_on timestamp with time zone NOT NULL,
-    uuid character varying(36) NOT NULL UNIQUE,
+    uuid uuid NOT NULL UNIQUE,
     name character varying(128),
     language character varying(3),
     status character varying(1) NOT NULL,
