@@ -23,8 +23,8 @@ func TestGetChannelCachesAbsence(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, ch.UUID(), got.UUID())
 
-	// deactivating puts it outside what the load query selects, so it's gone as far as we're concerned
-	rt.DB.MustExec(`UPDATE channels_channel SET is_active = FALSE WHERE uuid = $1`, ch.UUID())
+	// deleting puts it outside what the load query selects, so it's gone as far as we're concerned
+	rt.DB.MustExec(`UPDATE channels_channel SET deleted_on = NOW() WHERE uuid = $1`, ch.UUID())
 	models.FlushChannelCache()
 
 	_, err = models.GetChannel(ctx, "NX", ch.UUID())
@@ -32,7 +32,7 @@ func TestGetChannelCachesAbsence(t *testing.T) {
 
 	// that absence is cached, so bringing it back doesn't take effect until the entry expires or is flushed -
 	// which is what saves a provider still calling a deleted channel's URL a query per request
-	rt.DB.MustExec(`UPDATE channels_channel SET is_active = TRUE WHERE uuid = $1`, ch.UUID())
+	rt.DB.MustExec(`UPDATE channels_channel SET deleted_on = NULL WHERE uuid = $1`, ch.UUID())
 
 	_, err = models.GetChannel(ctx, "NX", ch.UUID())
 	assert.ErrorIs(t, err, models.ErrChannelNotFound, "absence should have been served from the cache")
@@ -58,7 +58,7 @@ func TestGetChannelByAddressDoesntCacheAbsence(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, ch.UUID(), got.UUID())
 
-	rt.DB.MustExec(`UPDATE channels_channel SET is_active = FALSE WHERE uuid = $1`, ch.UUID())
+	rt.DB.MustExec(`UPDATE channels_channel SET deleted_on = NOW() WHERE uuid = $1`, ch.UUID())
 	models.FlushChannelCache()
 
 	_, err = models.GetChannelByAddress(ctx, "NX", models.ChannelAddress("2021"))
@@ -67,7 +67,7 @@ func TestGetChannelByAddressDoesntCacheAbsence(t *testing.T) {
 	// an address is reused and is asked about by shared webhooks that carry it in the body, so absence at one
 	// isn't cached - a channel provisioned at an address we've already been asked about has to be visible at
 	// once rather than when an entry expires
-	rt.DB.MustExec(`UPDATE channels_channel SET is_active = TRUE WHERE uuid = $1`, ch.UUID())
+	rt.DB.MustExec(`UPDATE channels_channel SET deleted_on = NULL WHERE uuid = $1`, ch.UUID())
 
 	got, err = models.GetChannelByAddress(ctx, "NX", models.ChannelAddress("2021"))
 	assert.NoError(t, err, "absence should not have been cached")
