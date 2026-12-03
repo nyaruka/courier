@@ -1,3 +1,7 @@
+## v26.3.92 (2026-12-03)
+ * Record DartMedia message parts as segments and test a send whose later part is rejected
+ * Add fixed-length part IDs for providers that report on parts without IDs
+
 ## v26.3.91 (2026-12-02)
  * Stop writing contacts_contact.is_active
 
