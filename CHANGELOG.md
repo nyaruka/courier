@@ -1,3 +1,7 @@
+## v26.3.93 (2026-12-03)
+ * Read deleted_on to tell whether a channel is deleted
+ * Make contacts_contact.uuid a native uuid column in test schema
+
 ## v26.3.92 (2026-12-03)
  * Record DartMedia message parts as segments and test a send whose later part is rejected
  * Add fixed-length part IDs for providers that report on parts without IDs
