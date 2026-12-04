@@ -1,3 +1,6 @@
+## v26.3.94 (2026-12-04)
+ * Add an HTTP client without access control for handlers with trusted URLs
+
 ## v26.3.93 (2026-12-03)
  * Read deleted_on to tell whether a channel is deleted
  * Make contacts_contact.uuid a native uuid column in test schema
