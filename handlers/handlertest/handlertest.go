@@ -81,13 +81,14 @@ func (t noNetworkTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return nil, fmt.Errorf("handler tests can't make unmocked requests: %s %s", r.Method, r.URL)
 }
 
-// gives the runtime a single HTTP client, shared by all three of its clients so that a case's transport intercepts
+// gives the runtime a single HTTP client, shared by all of its clients so that a case's transport intercepts
 // every request a handler makes via any of them
 func installTestClient(rt *runtime.Runtime) *http.Client {
 	client := &http.Client{Transport: httpx.WithTraces(noNetworkTransport{}), Timeout: 30 * time.Second}
 	rt.HTTP.Default = client
 	rt.HTTP.Proxied = client
 	rt.HTTP.Attachments = client
+	rt.HTTP.Internal = client
 	return client
 }
 

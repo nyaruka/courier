@@ -83,6 +83,49 @@ func TestHTTPProxied(t *testing.T) {
 	assert.Equal(t, "93.184.216.34", proxiedHost, "proxied client should route through the configured proxy")
 }
 
+func TestHTTPInternal(t *testing.T) {
+	t.Setenv("AWS_REGION", "us-east-1")
+
+	cfg := runtime.NewDefaultConfig()
+	require.NoError(t, cfg.Parse())
+
+	rt, err := newRuntimeForHTTPTest(cfg)
+	require.NoError(t, err)
+
+	// a server on a private address (loopback), which the default blocklist disallows, and which redirects /redirect
+	// to /target
+	var targetHit bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, "/target", http.StatusFound)
+			return
+		}
+		targetHit = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	_, err = rt.HTTP.Default.Get(server.URL + "/target")
+	assert.ErrorIs(t, err, httpx.ErrAccessConfig)
+
+	_, err = rt.HTTP.Proxied.Get(server.URL + "/target")
+	assert.ErrorIs(t, err, httpx.ErrAccessConfig)
+
+	resp, err := rt.HTTP.Internal.Get(server.URL + "/target")
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.True(t, targetHit)
+
+	// redirects aren't followed
+	targetHit = false
+	resp, err = rt.HTTP.Internal.Get(server.URL + "/redirect")
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, http.StatusFound, resp.StatusCode)
+	assert.False(t, targetHit)
+}
+
 // newRuntimeForHTTPTest constructs a Runtime by calling NewRuntime, which builds the HTTP clients we want
 // to assert on. NewRuntime also tries to open a DB pool etc., but those don't dial
 // until used, so this is safe for unit tests focused on the HTTP plumbing.

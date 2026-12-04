@@ -15,7 +15,8 @@ const MaxAttachmentBodyBytes = 100 * 1024 * 1024
 // HTTP holds the http.Clients used for outbound calls. Default is the general purpose one. Proxied is for handlers
 // sending to user-configured URLs, which route through the forward proxy when one is configured. Attachments is for
 // fetching incoming attachments, the only path on which we fetch from a URL chosen by the remote service rather than
-// by us, and so the only one that bounds how much of a response body it will read.
+// by us, and so the only one that bounds how much of a response body it will read. Internal has no access control,
+// so it can reach private addresses, and must only be used for URLs that come from trusted config, never from users.
 //
 // Every client's transport captures a trace of any request whose context carries an httpx.TraceCollector, which is
 // how callers get the trace to attach to a channel log. Tests can replace a client's Transport with a mocking
@@ -24,6 +25,7 @@ type HTTP struct {
 	Default     *http.Client
 	Proxied     *http.Client
 	Attachments *http.Client
+	Internal    *http.Client
 }
 
 func newHTTP(cfg *Config) *HTTP {
@@ -46,6 +48,14 @@ func newHTTP(cfg *Config) *HTTP {
 			Transport: httpx.WithTraces(httpx.WithReadLimit(httpx.WithAccessControl(transport, access), MaxAttachmentBodyBytes)),
 			Timeout:   30 * time.Second,
 		},
+
+		// the internal client trusts only the configured URL, so it doesn't follow redirects, which could otherwise
+		// take it to any other private address
+		Internal: &http.Client{
+			Transport:     httpx.WithTraces(transport),
+			Timeout:       30 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 	}
 
 	// build a proxied variant when SendProxyURL is configured; otherwise reuse the default client so handlers can
@@ -65,14 +75,14 @@ func newHTTP(cfg *Config) *HTTP {
 	return h
 }
 
-// newTestHTTP builds the clients for a test runtime, which don't need access control or the proxy. All three are the
+// newTestHTTP builds the clients for a test runtime, which don't need access control or the proxy. All of them are the
 // same client: they're given a timeout matching the production clients so a test that accidentally lets a request
 // escape its mocking transport fails fast instead of hanging, and the same tracing the production clients carry so
 // code under test produces channel logs the way it does in production.
 func newTestHTTP() *HTTP {
 	client := &http.Client{Transport: httpx.WithTraces(nil), Timeout: 30 * time.Second}
 
-	return &HTTP{Default: client, Proxied: client, Attachments: client}
+	return &HTTP{Default: client, Proxied: client, Attachments: client, Internal: client}
 }
 
 // newBaseTransport clones http.DefaultTransport with our connection-pool settings. Callers layer their own concerns

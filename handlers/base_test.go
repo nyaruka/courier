@@ -67,3 +67,26 @@ func TestRequestHTTP(t *testing.T) {
 	assert.Equal(t, 400, hlog2.StatusCode)
 	assert.Equal(t, "https://api.messages.com/send.json", hlog2.URL)
 }
+
+func TestRequestHTTPInternal(t *testing.T) {
+	_, rt := testsuite.Runtime(t)
+
+	// give each client its own mocking transport so we can tell which one a request went through
+	mockClient := func(status int) *http.Client {
+		return &http.Client{Transport: httpx.WithTraces(httpx.WithMocks(nil, map[string][]*httpx.MockResponse{
+			"http://10.0.0.1:8090/send": {httpx.NewMockResponse(status, nil, nil)},
+		})), Timeout: 30 * time.Second}
+	}
+	rt.HTTP.Default = mockClient(200)
+	rt.HTTP.Proxied = mockClient(201)
+	rt.HTTP.Internal = mockClient(202)
+
+	clog := models.NewChannelLog(models.ChannelLogTypeMsgSend, nil, nil, nil)
+	h := handlers.NewBaseHandler(rt, "NX", "Test")
+
+	req, _ := http.NewRequest("POST", "http://10.0.0.1:8090/send", nil)
+	resp, _, err := h.RequestHTTPInternal(req, clog)
+	assert.NoError(t, err)
+	assert.Equal(t, 202, resp.StatusCode)
+	assert.Len(t, clog.HttpLogs, 1)
+}
