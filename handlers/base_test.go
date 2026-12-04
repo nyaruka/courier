@@ -2,17 +2,20 @@ package handlers_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/nyaruka/courier/v26/core/models"
 	"github.com/nyaruka/courier/v26/handlers"
+	"github.com/nyaruka/courier/v26/runtime"
 	"github.com/nyaruka/courier/v26/test"
 	"github.com/nyaruka/courier/v26/testsuite"
 	"github.com/nyaruka/courier/v26/web"
 	"github.com/nyaruka/gocommon/httpx"
 	"github.com/nyaruka/gocommon/urns"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRequestHTTP(t *testing.T) {
@@ -66,4 +69,44 @@ func TestRequestHTTP(t *testing.T) {
 	hlog2 := clog.HttpLogs[1]
 	assert.Equal(t, 400, hlog2.StatusCode)
 	assert.Equal(t, "https://api.messages.com/send.json", hlog2.URL)
+}
+
+func TestRequestHTTPInternal(t *testing.T) {
+	_, rt := testsuite.Runtime(t)
+
+	// the test runtime's clients have no access control, so swap in the clients a runtime gets in production, which
+	// are built from the default blocklist
+	t.Setenv("AWS_REGION", "us-east-1")
+	cfg := runtime.NewDefaultConfig()
+	require.NoError(t, cfg.Parse())
+	prodRT, err := runtime.NewRuntime(cfg)
+	require.NoError(t, err)
+	rt.HTTP = prodRT.HTTP
+
+	clog := models.NewChannelLog(models.ChannelLogTypeMsgSend, nil, nil, nil)
+
+	// a server on a private address (loopback), which the default blocklist disallows
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"status":"success"}`))
+	}))
+	defer server.Close()
+
+	h := handlers.NewBaseHandler(rt, "NX", "Test")
+
+	req, _ := http.NewRequest("POST", server.URL+"/send", nil)
+	_, _, err = h.RequestHTTP(req, clog)
+	assert.ErrorIs(t, err, httpx.ErrAccessConfig)
+
+	req, _ = http.NewRequest("POST", server.URL+"/send", nil)
+	_, _, err = h.RequestHTTPProxied(req, clog)
+	assert.ErrorIs(t, err, httpx.ErrAccessConfig)
+
+	req, _ = http.NewRequest("POST", server.URL+"/send", nil)
+	resp, respBody, err := h.RequestHTTPInternal(req, clog)
+	assert.NoError(t, err)
+	assert.Equal(t, 200, resp.StatusCode)
+	assert.Equal(t, []byte(`{"status":"success"}`), respBody)
+
+	// all three requests are logged, including the two that were refused
+	assert.Len(t, clog.HttpLogs, 3)
 }

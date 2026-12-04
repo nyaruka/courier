@@ -136,11 +136,18 @@ func (h *BaseHandler) RequestHTTPProxied(req *http.Request, clog *models.Channel
 	return h.requestHTTP(h.rt.HTTP.Proxied, req, clog)
 }
 
+// RequestHTTPInternal is like RequestHTTP but without the blocklist of disallowed IPs and networks, so it can reach
+// services at private addresses. Only use this for handlers whose URL comes from trusted, staff-only config and never
+// from users.
+func (h *BaseHandler) RequestHTTPInternal(req *http.Request, clog *models.ChannelLog) (*http.Response, []byte, error) {
+	return h.requestHTTP(h.rt.HTTP.Internal, req, clog)
+}
+
 // requestHTTP does the given request using the given client, logging the trace, and returns the response
 func (h *BaseHandler) requestHTTP(client *http.Client, req *http.Request, clog *models.ChannelLog) (*http.Response, []byte, error) {
 	req.Header.Set("User-Agent", userAgent(h.rt.Config.Version))
 
-	// the client's transport is shared and already enforces access control (the SSRF blocklist)
+	// access control (the SSRF blocklist), where it applies, is baked into the client's transport
 	trace, resp, err := utils.DoTraced(client, req)
 
 	var body []byte
