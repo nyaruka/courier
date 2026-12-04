@@ -17,11 +17,11 @@ func InsertChannel(t testing.TB, rt *runtime.Runtime, ch *models.Channel) {
 	rt.DB.MustExec(`SELECT setval('channels_channel_id_seq', GREATEST((SELECT MAX(id) FROM channels_channel), 100))`)
 
 	err := rt.DB.Get(&ch.ID_,
-		`INSERT INTO channels_channel(uuid, org_id, channel_type, name, schemes, address, country, config, role, is_active, created_on, modified_on)
-		      VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE, NOW(), NOW())
+		`INSERT INTO channels_channel(uuid, org_id, channel_type, name, schemes, address, country, config, role, created_on, modified_on)
+		      VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
 		 ON CONFLICT (uuid) DO UPDATE SET org_id = EXCLUDED.org_id, channel_type = EXCLUDED.channel_type, name = EXCLUDED.name,
 			schemes = EXCLUDED.schemes, address = EXCLUDED.address, country = EXCLUDED.country, config = EXCLUDED.config,
-			role = EXCLUDED.role, is_active = TRUE, deleted_on = NULL
+			role = EXCLUDED.role, deleted_on = NULL
 		 RETURNING id`,
 		ch.UUID_, ch.OrgID_, ch.ChannelType_, ch.Name_.String, ch.Schemes_, ch.Address_, ch.Country_, jsonx.MustMarshal(ch.Config_), ch.Role_,
 	)
