@@ -49,7 +49,13 @@ func newHTTP(cfg *Config) *HTTP {
 			Timeout:   30 * time.Second,
 		},
 
-		Internal: &http.Client{Transport: httpx.WithTraces(transport), Timeout: 30 * time.Second},
+		// the internal client trusts only the configured URL, so it doesn't follow redirects, which could otherwise
+		// take it to any other private address
+		Internal: &http.Client{
+			Transport:     httpx.WithTraces(transport),
+			Timeout:       30 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 	}
 
 	// build a proxied variant when SendProxyURL is configured; otherwise reuse the default client so handlers can

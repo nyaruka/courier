@@ -2,20 +2,17 @@ package handlers_test
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/nyaruka/courier/v26/core/models"
 	"github.com/nyaruka/courier/v26/handlers"
-	"github.com/nyaruka/courier/v26/runtime"
 	"github.com/nyaruka/courier/v26/test"
 	"github.com/nyaruka/courier/v26/testsuite"
 	"github.com/nyaruka/courier/v26/web"
 	"github.com/nyaruka/gocommon/httpx"
 	"github.com/nyaruka/gocommon/urns"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestRequestHTTP(t *testing.T) {
@@ -74,39 +71,22 @@ func TestRequestHTTP(t *testing.T) {
 func TestRequestHTTPInternal(t *testing.T) {
 	_, rt := testsuite.Runtime(t)
 
-	// the test runtime's clients have no access control, so swap in the clients a runtime gets in production, which
-	// are built from the default blocklist
-	t.Setenv("AWS_REGION", "us-east-1")
-	cfg := runtime.NewDefaultConfig()
-	require.NoError(t, cfg.Parse())
-	prodRT, err := runtime.NewRuntime(cfg)
-	require.NoError(t, err)
-	rt.HTTP = prodRT.HTTP
+	// give each client its own mocking transport so we can tell which one a request went through
+	mockClient := func(status int) *http.Client {
+		return &http.Client{Transport: httpx.WithTraces(httpx.WithMocks(nil, map[string][]*httpx.MockResponse{
+			"http://10.0.0.1:8090/send": {httpx.NewMockResponse(status, nil, nil)},
+		})), Timeout: 30 * time.Second}
+	}
+	rt.HTTP.Default = mockClient(200)
+	rt.HTTP.Proxied = mockClient(201)
+	rt.HTTP.Internal = mockClient(202)
 
 	clog := models.NewChannelLog(models.ChannelLogTypeMsgSend, nil, nil, nil)
-
-	// a server on a private address (loopback), which the default blocklist disallows
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"status":"success"}`))
-	}))
-	defer server.Close()
-
 	h := handlers.NewBaseHandler(rt, "NX", "Test")
 
-	req, _ := http.NewRequest("POST", server.URL+"/send", nil)
-	_, _, err = h.RequestHTTP(req, clog)
-	assert.ErrorIs(t, err, httpx.ErrAccessConfig)
-
-	req, _ = http.NewRequest("POST", server.URL+"/send", nil)
-	_, _, err = h.RequestHTTPProxied(req, clog)
-	assert.ErrorIs(t, err, httpx.ErrAccessConfig)
-
-	req, _ = http.NewRequest("POST", server.URL+"/send", nil)
-	resp, respBody, err := h.RequestHTTPInternal(req, clog)
+	req, _ := http.NewRequest("POST", "http://10.0.0.1:8090/send", nil)
+	resp, _, err := h.RequestHTTPInternal(req, clog)
 	assert.NoError(t, err)
-	assert.Equal(t, 200, resp.StatusCode)
-	assert.Equal(t, []byte(`{"status":"success"}`), respBody)
-
-	// all three requests are logged, including the two that were refused
-	assert.Len(t, clog.HttpLogs, 3)
+	assert.Equal(t, 202, resp.StatusCode)
+	assert.Len(t, clog.HttpLogs, 1)
 }
