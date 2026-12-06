@@ -20,6 +20,8 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # the Roost agents open PRs as this app's bot, which the action otherwise refuses to review for
+          allowed_bots: nyaruka-roost-agents
           settings: '{"attribution":{"commit":"","pr":""}}'
           prompt: |
             REPO: ${{ github.repository }}
