@@ -36,6 +36,10 @@ func TestParseSendResponse(t *testing.T) {
 	_, err = whatsapp.ParseSendResponse(403, []byte(`Not authorizing token signature`))
 	assert.Equal(t, channels.ErrResponseStatus, err)
 
+	// rejection with JSON that isn't an error
+	_, err = whatsapp.ParseSendResponse(401, []byte(`{"message":"Unauthorized"}`))
+	assert.Equal(t, channels.ErrResponseStatus, err)
+
 	// error object responses map to the appropriate send error
 	_, err = whatsapp.ParseSendResponse(200, []byte(`{"error":{"code":130429,"message":"Rate limit hit"}}`))
 	assert.Equal(t, channels.ErrConnectionThrottled, err)

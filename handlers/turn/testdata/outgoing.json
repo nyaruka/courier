@@ -3174,6 +3174,50 @@
         "log_errors": []
     },
     {
+        "label": "Error Unauthorized Without Error",
+        "msg": {
+            "text": "Unauthorized",
+            "urn": "whatsapp:250788123123"
+        },
+        "http_mocks": {
+            "*/v1/messages": [
+                {
+                    "status": 401,
+                    "body": {
+                        "message": "Unauthorized"
+                    }
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://example.org/v1/messages",
+                "headers": {
+                    "Accept": "application/json",
+                    "Authorization": "Bearer a123",
+                    "Content-Type": "application/json"
+                },
+                "body": {
+                    "to": "250788123123",
+                    "type": "text",
+                    "text": {
+                        "body": "Unauthorized"
+                    }
+                }
+            }
+        ],
+        "cost": 1,
+        "error": {
+            "message": "response status code",
+            "log_error": {
+                "code": "response_status",
+                "message": "Response has non-success status code."
+            }
+        },
+        "log_errors": []
+    },
+    {
         "label": "Error Throttled",
         "msg": {
             "text": "Error",

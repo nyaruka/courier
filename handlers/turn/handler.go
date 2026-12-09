@@ -698,25 +698,29 @@ func (h *handler) makeAPIRequest(payload any, accessToken string, res *channels.
 	}
 
 	respPayload := &mtResponsePayload{}
-	if err := json.Unmarshal(respBody, respPayload); err != nil {
-		// a rejection without an error we understand, e.g. of an invalid token, is just a failed send
-		if resp.StatusCode/100 != 2 {
-			return channels.ErrResponseStatus
-		}
-		return channels.ErrResponseUnparseable
-	}
-	if err := respPayload.Err(); err != nil {
-		return err
-	}
+	parseErr := json.Unmarshal(respBody, respPayload)
 
-	// errors can also come as an errors array using the same Meta error codes
-	if len(respPayload.Errors) > 0 {
-		e := respPayload.Errors[0]
-		message := e.Title
-		if e.Details != "" {
-			message += ": " + e.Details
+	if parseErr == nil {
+		if err := respPayload.Err(); err != nil {
+			return err
 		}
-		return whatsapp.SendErrorFromCode(e.Code, message)
+
+		// errors can also come as an errors array using the same Meta error codes
+		if len(respPayload.Errors) > 0 {
+			e := respPayload.Errors[0]
+			message := e.Title
+			if e.Details != "" {
+				message += ": " + e.Details
+			}
+			return whatsapp.SendErrorFromCode(e.Code, message)
+		}
+	}
+	// a rejection without an error we understand, e.g. of an invalid token, is just a failed send
+	if resp.StatusCode/100 != 2 {
+		return channels.ErrResponseStatus
+	}
+	if parseErr != nil {
+		return channels.ErrResponseUnparseable
 	}
 
 	if id := respPayload.ExternalID(); id != "" {
