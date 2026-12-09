@@ -1,3 +1,9 @@
+## v26.3.95 (2026-12-09)
+ * Treat WhatsApp rejections as failed sends rather than unparseable responses, including those with a JSON body that isn't an error
+ * Use a GitHub App token for CLA signatures
+ * Let Code Review run on PRs opened by the Roost agents
+ * Drop channels_channel.is_active from the test schema
+
 ## v26.3.94 (2026-12-04)
  * Add an HTTP client without access control for handlers with trusted URLs
 
