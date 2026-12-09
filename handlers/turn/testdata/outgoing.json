@@ -3132,6 +3132,48 @@
         "log_errors": []
     },
     {
+        "label": "Error Invalid Token",
+        "msg": {
+            "text": "Invalid token",
+            "urn": "whatsapp:250788123123"
+        },
+        "http_mocks": {
+            "*/v1/messages": [
+                {
+                    "status": 403,
+                    "body": "Not authorizing token signature"
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://example.org/v1/messages",
+                "headers": {
+                    "Accept": "application/json",
+                    "Authorization": "Bearer a123",
+                    "Content-Type": "application/json"
+                },
+                "body": {
+                    "to": "250788123123",
+                    "type": "text",
+                    "text": {
+                        "body": "Invalid token"
+                    }
+                }
+            }
+        ],
+        "cost": 1,
+        "error": {
+            "message": "response status code",
+            "log_error": {
+                "code": "response_status",
+                "message": "Response has non-success status code."
+            }
+        },
+        "log_errors": []
+    },
+    {
         "label": "Error Throttled",
         "msg": {
             "text": "Error",

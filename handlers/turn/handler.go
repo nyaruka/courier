@@ -699,6 +699,10 @@ func (h *handler) makeAPIRequest(payload any, accessToken string, res *channels.
 
 	respPayload := &mtResponsePayload{}
 	if err := json.Unmarshal(respBody, respPayload); err != nil {
+		// a rejection without an error we understand, e.g. of an invalid token, is just a failed send
+		if resp.StatusCode/100 != 2 {
+			return channels.ErrResponseStatus
+		}
 		return channels.ErrResponseUnparseable
 	}
 	if err := respPayload.Err(); err != nil {

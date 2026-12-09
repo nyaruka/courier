@@ -3748,11 +3748,10 @@
         ],
         "cost": 1,
         "error": {
-            "message": "response couldn't be parsed",
-            "loggable": true,
+            "message": "response status code",
             "log_error": {
-                "code": "response_unparseable",
-                "message": "Response could not be parsed in the expected format."
+                "code": "response_status",
+                "message": "Response has non-success status code."
             }
         },
         "log_errors": []

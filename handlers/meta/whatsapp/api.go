@@ -464,9 +464,13 @@ func (r *SendResponse) Err() error {
 
 // ParseSendResponse parses the given response body from a send request, returning the parsed response and the
 // appropriate send error if it indicates the message couldn't be sent.
-func ParseSendResponse(respBody []byte) (*SendResponse, error) {
+func ParseSendResponse(statusCode int, respBody []byte) (*SendResponse, error) {
 	respPayload := &SendResponse{}
 	if err := json.Unmarshal(respBody, respPayload); err != nil {
+		// a rejection without an error we understand, e.g. a gateway refusing the credentials, is just a failed send
+		if statusCode/100 != 2 {
+			return nil, channels.ErrResponseStatus
+		}
 		return nil, channels.ErrResponseUnparseable
 	}
 	return respPayload, respPayload.Err()

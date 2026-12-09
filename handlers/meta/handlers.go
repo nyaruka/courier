@@ -736,7 +736,7 @@ func (h *handler) requestWAC(payload whatsapp.SendRequest, accessToken string, r
 		return "", channels.ErrConnectionThrottled
 	}
 
-	respPayload, err := whatsapp.ParseSendResponse(respBody)
+	respPayload, err := whatsapp.ParseSendResponse(resp.StatusCode, respBody)
 	if err != nil {
 		return "", err
 	}
