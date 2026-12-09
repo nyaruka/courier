@@ -2291,11 +2291,57 @@
         ],
         "cost": 1,
         "error": {
-            "message": "response couldn't be parsed",
-            "loggable": true,
+            "message": "response status code",
             "log_error": {
-                "code": "response_unparseable",
-                "message": "Response could not be parsed in the expected format."
+                "code": "response_status",
+                "message": "Response has non-success status code."
+            }
+        },
+        "log_errors": []
+    },
+    {
+        "label": "Error Account Blocked",
+        "msg": {
+            "text": "Blocked",
+            "urn": "whatsapp:250788123123"
+        },
+        "http_mocks": {
+            "https://waba-v2.360dialog.io/messages": [
+                {
+                    "status": 403,
+                    "body": {
+                        "error": "This number is blocked due to lack of payment on client side."
+                    }
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://waba-v2.360dialog.io/messages",
+                "headers": {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                    "D360-Api-Key": "the-auth-token"
+                },
+                "body": {
+                    "messaging_product": "whatsapp",
+                    "recipient_type": "individual",
+                    "to": "250788123123",
+                    "type": "text",
+                    "text": {
+                        "body": "Blocked",
+                        "preview_url": false
+                    }
+                }
+            }
+        ],
+        "cost": 1,
+        "error": {
+            "message": "channel rejected send with reason",
+            "log_error": {
+                "code": "rejected_with_reason",
+                "message": "This number is blocked due to lack of payment on client side."
             }
         },
         "log_errors": []

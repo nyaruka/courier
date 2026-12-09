@@ -284,7 +284,15 @@ func (h *handler) requestD3C(payload whatsapp.SendRequest, accessToken string, r
 		return "", channels.ErrConnectionThrottled
 	}
 
-	respPayload, err := whatsapp.ParseSendResponse(respBody)
+	// 360dialog's own rejections, e.g. of an account blocked for non-payment, have the error as a plain string
+	d3Err := &struct {
+		Error string `json:"error"`
+	}{}
+	if resp.StatusCode/100 == 4 && json.Unmarshal(respBody, d3Err) == nil && d3Err.Error != "" {
+		return "", channels.ErrFailedWithReason("", d3Err.Error)
+	}
+
+	respPayload, err := whatsapp.ParseSendResponse(resp.StatusCode, respBody)
 	if err != nil {
 		return "", err
 	}
