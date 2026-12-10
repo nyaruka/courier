@@ -11,7 +11,8 @@ import (
 	"github.com/nyaruka/gocommon/urns"
 )
 
-var mrQueue = queues.NewFairV2("tasks:realtime", 100)
+// courier only pushes onto mailroom's queue, so the active limit and lease, which only affect popping, don't matter here
+var mrQueue = queues.NewFairV3("tasks:realtime", 100, 5*time.Minute)
 
 func queueMsgHandling(ctx context.Context, rc redis.Conn, c *Contact, m *MsgIn) error {
 	channel := m.Channel()
