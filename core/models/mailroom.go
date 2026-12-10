@@ -14,6 +14,9 @@ import (
 // courier only pushes onto mailroom's queue, so the active limit and lease, which only affect popping, don't matter here
 var mrQueue = queues.NewFairV3("tasks:realtime", 100, 5*time.Minute)
 
+// mailroom's per-contact queues, nudged via its realtime queue. The nudge TTL should match mailroom's.
+var mrContactQueues = queues.NewContactsV1("c", mrQueue, 5*time.Minute)
+
 func queueMsgHandling(ctx context.Context, rc redis.Conn, c *Contact, m *MsgIn) error {
 	channel := m.Channel()
 
@@ -86,21 +89,15 @@ func queueMailroomTask(ctx context.Context, rc redis.Conn, taskType string, orgI
 		QueuedOn: time.Now(),
 	})
 
-	// push task onto the contact queue
-	contactQueue := fmt.Sprintf("c:%d:%d", orgID, contactID)
-	if _, err := redis.DoContext(rc, ctx, "RPUSH", contactQueue, eventJSON); err != nil {
-		return fmt.Errorf("error pushing task onto contact queue: %w", err)
-	}
-
-	// create our org task
-	contactJSON := jsonx.MustMarshal(mrTask{
+	// the task which nudges mailroom to drain the contact's queue, if it isn't already
+	nudgeJSON := jsonx.MustMarshal(mrTask{
 		Type:     "handle_contact_event",
 		Task:     mrContactTask{ContactID: contactID},
 		QueuedOn: time.Now(),
 	})
 
-	if _, err := mrQueue.Push(ctx, rc, queues.OwnerID(fmt.Sprint(orgID)), true, contactJSON); err != nil {
-		return fmt.Errorf("error pushing task onto org queue: %w", err)
+	if _, err := mrContactQueues.Push(ctx, rc, queues.OwnerID(fmt.Sprint(orgID)), fmt.Sprint(contactID), eventJSON, false, nudgeJSON, true); err != nil {
+		return fmt.Errorf("error pushing task onto contact queue: %w", err)
 	}
 
 	return nil

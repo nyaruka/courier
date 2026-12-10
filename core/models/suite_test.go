@@ -1677,6 +1677,7 @@ func (ts *ModelsTestSuite) assertQueuedContactTask(contactID models.ContactID, e
 	assertvk.LLen(ts.T(), rc, "{tasks:realtime}:o:1/0", 0)
 	assertvk.LLen(ts.T(), rc, "{tasks:realtime}:o:1/1", 1)
 	assertvk.LLen(ts.T(), rc, fmt.Sprintf("c:1:%d", contactID), 1)
+	assertvk.Get(ts.T(), rc, fmt.Sprintf("c:1:%d:state", contactID), "nudged")
 
 	data, err := redis.Bytes(rc.Do("LPOP", fmt.Sprintf("c:1:%d", contactID)))
 	ts.NoError(err)
