@@ -1,3 +1,6 @@
+## v26.3.96 (2026-12-10)
+ * Push mailroom tasks with gocommon's FairV3
+
 ## v26.3.95 (2026-12-09)
  * Treat WhatsApp rejections as failed sends rather than unparseable responses, including those with a JSON body that isn't an error
  * Use a GitHub App token for CLA signatures
