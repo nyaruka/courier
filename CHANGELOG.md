@@ -1,3 +1,6 @@
+## v26.3.97 (2026-12-14)
+ * Only nudge mailroom once per drain of a contact's queue
+
 ## v26.3.96 (2026-12-10)
  * Push mailroom tasks with gocommon's FairV3
 
