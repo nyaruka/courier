@@ -14,7 +14,8 @@ import (
 // courier only pushes onto mailroom's queue, so the active limit and lease, which only affect popping, don't matter here
 var mrQueue = queues.NewFairV3("tasks:realtime", 100, 5*time.Minute)
 
-// mailroom's per-contact queues, nudged via its realtime queue. The nudge TTL should match mailroom's.
+// mailroom's per-contact queues, nudged via its realtime queue. The nudge TTL should match mailroom's contactNudgeTTL, as
+// it's how long a contact's tasks can wait if mailroom loses its nudge before draining its queue.
 var mrContactQueues = queues.NewContactsV1("c", mrQueue, 5*time.Minute)
 
 func queueMsgHandling(ctx context.Context, rc redis.Conn, c *Contact, m *MsgIn) error {
