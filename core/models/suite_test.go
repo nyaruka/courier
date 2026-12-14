@@ -99,9 +99,8 @@ func (ts *ModelsTestSuite) TestDeleteMsgByExternalID() {
 
 	ts.assertQueuedContactTask(100, "msg_deleted", map[string]any{"msg_uuid": "0199df10-9519-7fe2-a29c-c890d1713673"})
 
-	// reset valkey for next test
-	testsuite.ResetValkey(ts.T(), ts.rt)
-	// a valid external identifier becomes a queued task as well
+	// a valid external identifier becomes a queued task as well, but while the contact's nudge is still pending (i.e.
+	// mailroom hasn't drained its queue yet), it doesn't nudge again
 	err = models.DeleteMsgByExternalID(ctx, ts.rt, knChannel, "ext3")
 	ts.Nil(err)
 
@@ -1677,6 +1676,7 @@ func (ts *ModelsTestSuite) assertQueuedContactTask(contactID models.ContactID, e
 	assertvk.LLen(ts.T(), rc, "{tasks:realtime}:o:1/0", 0)
 	assertvk.LLen(ts.T(), rc, "{tasks:realtime}:o:1/1", 1)
 	assertvk.LLen(ts.T(), rc, fmt.Sprintf("c:1:%d", contactID), 1)
+	assertvk.Get(ts.T(), rc, fmt.Sprintf("c:1:%d:state", contactID), "nudged")
 
 	data, err := redis.Bytes(rc.Do("LPOP", fmt.Sprintf("c:1:%d", contactID)))
 	ts.NoError(err)
