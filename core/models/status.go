@@ -67,11 +67,8 @@ func (s *StatusUpdate) SetSentExternalIDs(ids []string) {
 // Only the sender's own updates have no external ID. Errored reports bypass segments so that they keep their message
 // level retry semantics.
 func (s *StatusUpdate) isSegmentReport() bool {
-	return s.ExternalIdentifier_ != "" && segmentStatuses[s.Status_]
-}
-
-var segmentStatuses = map[MsgStatus]bool{
-	MsgStatusWired: true, MsgStatusSent: true, MsgStatusDelivered: true, MsgStatusRead: true, MsgStatusFailed: true,
+	_, isSegmentStatus := segmentsStatusRank[s.Status_]
+	return s.ExternalIdentifier_ != "" && isSegmentStatus
 }
 
 // WithPartID identifies the part of the message that a report keyed by msg UUID is about, by the external ID the
@@ -115,13 +112,9 @@ func NewSendStatusUpdate(channel *Channel, uuid MsgUUID, status MsgStatus, clog 
 
 // NewStatusUpdateByExternalID creates a new status update for the given external id
 func NewStatusUpdateByExternalID(channel *Channel, externalID string, status MsgStatus, clog *ChannelLog) *StatusUpdate {
-	return &StatusUpdate{
-		ChannelUUID_:        channel.UUID(),
-		ChannelID_:          channel.ID(),
-		ExternalIdentifier_: externalID,
-		Status_:             status,
-		LogUUID:             clog.UUID,
-	}
+	s := NewSendStatusUpdate(channel, "", status, clog)
+	s.ExternalIdentifier_ = externalID
+	return s
 }
 
 // WriteStatusUpdate queues the passed in status update to be written to the database by the batched status writer
@@ -140,7 +133,7 @@ func WriteStatusUpdate(ctx context.Context, rt *runtime.Runtime, status *StatusU
 			defer rc.Close()
 
 			for _, extID := range status.SentExternalIDs_ {
-				err := sentExternalIDs.Set(ctx, rc, fmt.Sprintf("%d|%s", status.ChannelID_, extID), string(status.MsgUUID()))
+				err := sentExternalIDs.Set(ctx, rc, sentExternalIDKey(status.ChannelID_, extID), string(status.MsgUUID()))
 				if err != nil {
 					log.Error("error recording external id", "error", err)
 				}
@@ -193,9 +186,7 @@ func flushStatuses(ctx context.Context, rt *runtime.Runtime, batch []*StatusUpda
 	if err != nil {
 		return nil, err // no partial success from a batched update so retry the whole batch later
 	}
-	for _, s := range unresolved {
-		slog.Warn(fmt.Sprintf("unable to find message with channel_id=%d and external_identifier=%s", s.ChannelID_, s.ExternalIdentifier_))
-	}
+	logUnresolved(slog.Default(), unresolved)
 	return nil, nil
 }
 
@@ -231,9 +222,13 @@ func writeStatusUpdates(ctx context.Context, rt *runtime.Runtime, batch []*Statu
 			}
 		}
 	} else {
-		for _, s := range unresolved {
-			log.Warn(fmt.Sprintf("unable to find message with channel_id=%d and external_identifier=%s", s.ChannelID_, s.ExternalIdentifier_))
-		}
+		logUnresolved(log, unresolved)
+	}
+}
+
+func logUnresolved(log *slog.Logger, unresolved []*StatusUpdate) {
+	for _, s := range unresolved {
+		log.Warn(fmt.Sprintf("unable to find message with channel_id=%d and external_identifier=%s", s.ChannelID_, s.ExternalIdentifier_))
 	}
 }
 
@@ -326,6 +321,10 @@ SELECT m.uuid, sg.channel_id, sg.external_identifier
   JOIN msgs_msg m ON m.id = sg.msg_id
  WHERE (sg.channel_id, sg.external_identifier) IN (VALUES(:channel_id::int, :external_identifier))`
 
+func sentExternalIDKey(channelID ChannelID, extID string) string {
+	return fmt.Sprintf("%d|%s", channelID, extID)
+}
+
 // tries to resolve msg UUIDs for the given statuses using their external identifiers
 func resolveStatusUpdateByExternalIdentifier(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) error {
 	rc := rt.VK.Get()
@@ -333,7 +332,7 @@ func resolveStatusUpdateByExternalIdentifier(ctx context.Context, rt *runtime.Ru
 
 	chAndExtKeys := make([]string, len(statuses))
 	for i, s := range statuses {
-		chAndExtKeys[i] = fmt.Sprintf("%d|%s", s.ChannelID_, s.ExternalIdentifier_)
+		chAndExtKeys[i] = sentExternalIDKey(s.ChannelID_, s.ExternalIdentifier_)
 	}
 	cachedUUIDs, err := sentExternalIDs.MGet(ctx, rc, chAndExtKeys...)
 	if err != nil {

@@ -68,23 +68,9 @@ ORDER BY priority DESC
 
 // GetURNsForContact returns all the URNs for the passed in contact, sorted by priority
 func GetURNsForContact(ctx context.Context, db *sqlx.Tx, contactID ContactID) ([]*ContactURN, error) {
-	// select all the URNs for this contact
-	rows, err := db.QueryxContext(ctx, sqlSelectURNsByContact, contactID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
 	urns := make([]*ContactURN, 0, 3)
-
-	for rows.Next() {
-		u := &ContactURN{}
-
-		if err := rows.StructScan(u); err != nil {
-			return nil, err
-		}
-
-		urns = append(urns, u)
+	if err := db.SelectContext(ctx, &urns, sqlSelectURNsByContact, contactID); err != nil {
+		return nil, err
 	}
 	return urns, nil
 }
@@ -141,15 +127,24 @@ func GetOrCreateContactURN(ctx context.Context, db *sqlx.Tx, channel *Channel, c
 		return nil, fmt.Errorf("error looking up URN by identity: %w", err)
 	}
 
-	// we didn't find it, let's insert it
+	// we didn't find it, so insert it - it already has our channel, contact and display, and takes the auth tokens
+	// the same way an existing URN would, so ones with empty values aren't stored
 	if err == sql.ErrNoRows {
-		err = InsertContactURN(ctx, db, contactURN)
-		if err != nil {
+		contactURN.AuthTokens = null.Map[string]{}
+		utils.MapUpdate(contactURN.AuthTokens, authTokens)
+
+		if err := InsertContactURN(ctx, db, contactURN); err != nil {
 			return nil, fmt.Errorf("error inserting URN: %w", err)
 		}
+		return contactURN, nil
 	}
 
 	display := null.String(urn.Display())
+
+	tokensChanged := authTokens != nil && !utils.MapContains(contactURN.AuthTokens, authTokens)
+	if tokensChanged {
+		utils.MapUpdate(contactURN.AuthTokens, authTokens)
+	}
 
 	// make sure our contact URN is up to date
 	if (channel.HasRole(ChannelRoleSend) && contactURN.ChannelID != channel.ID()) || contactURN.ContactID != contactID || contactURN.Display != display {
@@ -159,20 +154,13 @@ func GetOrCreateContactURN(ctx context.Context, db *sqlx.Tx, channel *Channel, c
 		}
 		contactURN.ContactID = contactID
 		contactURN.Display = display
-		err = UpdateContactURN(ctx, db, contactURN)
-		if err != nil {
+		if err := UpdateContactURN(ctx, db, contactURN); err != nil {
 			return nil, fmt.Errorf("error updating URN: %w", err)
 		}
-	}
-
-	// update our auth tokens if any provided
-	if authTokens != nil {
-		utils.MapUpdate(contactURN.AuthTokens, authTokens)
-
-		err = UpdateContactURN(ctx, db, contactURN)
-	}
-	if err != nil {
-		return contactURN, fmt.Errorf("error updating URN auth: %w", err)
+	} else if tokensChanged {
+		if err := UpdateContactURN(ctx, db, contactURN); err != nil {
+			return contactURN, fmt.Errorf("error updating URN auth: %w", err)
+		}
 	}
 	return contactURN, nil
 }
@@ -184,8 +172,13 @@ INSERT INTO contacts_contacturn(org_id, identity, path, scheme, display, auth_to
 
 // InsertContactURN inserts the passed in urn, the id field will be populated with the result on success
 func InsertContactURN(ctx context.Context, tx *sqlx.Tx, urn *ContactURN) error {
+	return execURNQuery(tx, sqlInsertURN, urn)
+}
+
+// runs a named query on the given URN, reading back its id
+func execURNQuery(tx *sqlx.Tx, query string, urn *ContactURN) error {
 	// see https://github.com/vinovest/sqlx/issues/447
-	rows, err := tx.NamedQuery(sqlInsertURN, urn)
+	rows, err := tx.NamedQuery(query, urn)
 	if err != nil {
 		return err
 	}
@@ -209,32 +202,18 @@ UPDATE contacts_contacturn
 
 // UpdateContactURN updates the channel and contact on an existing URN
 func UpdateContactURN(ctx context.Context, tx *sqlx.Tx, urn *ContactURN) error {
-	// see https://github.com/vinovest/sqlx/issues/447
-	rows, err := tx.NamedQuery(sqlUpdateURN, urn)
+	err := execURNQuery(tx, sqlUpdateURN, urn)
 	if err != nil {
 		slog.Error("error updating contact urn", "error", err, "urn_id", urn.ID)
-		return err
-	}
-	defer rows.Close()
-
-	if rows.Next() {
-		err = rows.Scan(&urn.ID)
 	}
 	return err
 }
 
 // UpdateContactURNFully updates the identity, channel and contact on an existing URN
 func UpdateContactURNFully(ctx context.Context, tx *sqlx.Tx, urn *ContactURN) error {
-	// see https://github.com/vinovest/sqlx/issues/447
-	rows, err := tx.NamedQuery(sqlFullyUpdateURN, urn)
+	err := execURNQuery(tx, sqlFullyUpdateURN, urn)
 	if err != nil {
 		slog.Error("error updating contact urn", "error", err, "urn_id", urn.ID)
-		return err
-	}
-	defer rows.Close()
-
-	if rows.Next() {
-		err = rows.Scan(&urn.ID)
 	}
 	return err
 }

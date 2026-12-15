@@ -176,12 +176,7 @@ func (c *Channel) Roles() []ChannelRole {
 
 // HasRole returns whether the passed in channel supports the passed role
 func (c *Channel) HasRole(role ChannelRole) bool {
-	for _, r := range c.Roles() {
-		if r == role {
-			return true
-		}
-	}
-	return false
+	return strings.Contains(c.Role_, string(role))
 }
 
 // ConfigForKey returns the config value for the passed in key, or defaultValue if it isn't found
@@ -260,7 +255,7 @@ func (c *Channel) CallbackDomain(fallbackDomain string) string {
 
 // channels of suspended workspaces are selected as absent, so their traffic is refused before anything is stored -
 // though a channel already cached keeps working until its entry expires
-const sqlSelectChannelFromUUID = `
+const sqlSelectChannel = `
 SELECT
 	c.uuid,
 	c.org_id,
@@ -277,7 +272,9 @@ SELECT
 	o.is_anon AS org_is_anon
   FROM channels_channel c
   JOIN orgs_org o ON c.org_id = o.id
- WHERE c.uuid = $1 AND c.deleted_on IS NULL AND c.org_id IS NOT NULL AND o.status != 'S'`
+ WHERE c.deleted_on IS NULL AND c.org_id IS NOT NULL AND o.status != 'S' AND `
+
+const sqlSelectChannelFromUUID = sqlSelectChannel + `c.uuid = $1`
 
 // a channel that isn't there is loaded as a nil rather than as an error, so that the cache can hold it -
 // cache.Local doesn't remember a fetch that failed, and a provider still calling a deleted channel's URL
@@ -301,24 +298,7 @@ func loadChannelByUUID(ctx context.Context, rt *runtime.Runtime, uuid ChannelUUI
 	return channel, nil
 }
 
-const sqlSelectChannelFromAddress = `
-SELECT
-	c.uuid,
-	c.org_id,
-	c.id,
-	c.channel_type,
-	c.name,
-	c.schemes,
-	c.address,
-	c.country,
-	c.config,
-	c.role,
-	o.config AS org_config,
-	o.limits AS org_limits,
-	o.is_anon AS org_is_anon
-  FROM channels_channel c
-  JOIN orgs_org o ON c.org_id = o.id
- WHERE c.address = $1 AND c.deleted_on IS NULL AND c.org_id IS NOT NULL AND o.status != 'S'`
+const sqlSelectChannelFromAddress = sqlSelectChannel + `c.address = $1`
 
 // unlike the lookup by UUID above, this one does NOT cache absence. Addresses are looked up from the body of
 // a shared webhook - Meta posts every page's events to one URL - so a request naming an address we have no

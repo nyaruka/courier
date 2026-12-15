@@ -122,7 +122,7 @@ func WriteChannelEvent(ctx context.Context, rt *runtime.Runtime, event *ChannelE
 // writeChannelEventToDB writes the passed in channel event to our db
 func writeChannelEventToDB(ctx context.Context, rt *runtime.Runtime, e *ChannelEvent, clog *ChannelLog) error {
 	// grab the contact for this event
-	contact, err := contactForURN(ctx, rt, e.Channel_.OrgID(), e.Channel_, e.URN_, nil, e.ContactName_, true, clog)
+	contact, err := contactForURN(ctx, rt, e.Channel_, e.URN_, nil, e.ContactName_, true, clog)
 	if err != nil {
 		return err
 	}
@@ -185,11 +185,6 @@ func flushEvent(ctx context.Context, rt *runtime.Runtime, event *ChannelEvent) e
 
 // InsertChannelEvent inserts the passed in channel event into the database
 func InsertChannelEvent(ctx context.Context, db *sqlx.DB, e *ChannelEvent, contact *Contact) error {
-	logUUIDs := make(pq.StringArray, len(e.LogUUIDs))
-	for i := range e.LogUUIDs {
-		logUUIDs[i] = string(e.LogUUIDs[i])
-	}
-
 	row := &dbChannelEvent{
 		UUID:         e.UUID_,
 		OrgID:        e.Channel_.OrgID(),
@@ -200,7 +195,7 @@ func InsertChannelEvent(ctx context.Context, db *sqlx.DB, e *ChannelEvent, conta
 		OccurredOn:   e.OccurredOn_,
 		ContactID:    contact.ID_,
 		ContactURNID: contact.URNID_,
-		LogUUIDs:     logUUIDs,
+		LogUUIDs:     logUUIDsArray(e.LogUUIDs),
 	}
 
 	_, err := db.NamedExecContext(ctx, sqlInsertChannelEvent, row)

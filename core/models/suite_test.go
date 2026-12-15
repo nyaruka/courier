@@ -118,18 +118,18 @@ func (ts *ModelsTestSuite) TestContact() {
 	ctx := context.Background()
 	now := time.Now()
 
-	contact, err := models.ContactForURN(ctx, ts.rt, knChannel.OrgID(), knChannel, urn, nil, "Ryan Lewis", false, clog)
+	contact, err := models.ContactForURN(ctx, ts.rt, knChannel, urn, nil, "Ryan Lewis", false, clog)
 	ts.NoError(err)
 	ts.Nil(contact)
 
 	// create our new contact
-	contact, err = models.ContactForURN(ctx, ts.rt, knChannel.OrgID(), knChannel, urn, nil, "Ryan Lewis", true, clog)
+	contact, err = models.ContactForURN(ctx, ts.rt, knChannel, urn, nil, "Ryan Lewis", true, clog)
 	ts.NoError(err)
 
 	now2 := time.Now()
 
 	// load this contact again by URN, should be same contact, name unchanged
-	contact2, err := models.ContactForURN(ctx, ts.rt, knChannel.OrgID(), knChannel, urn, nil, "Other Name", true, clog)
+	contact2, err := models.ContactForURN(ctx, ts.rt, knChannel, urn, nil, "Other Name", true, clog)
 	ts.NoError(err)
 
 	ts.Equal(contact.UUID_, contact2.UUID_)
@@ -143,7 +143,7 @@ func (ts *ModelsTestSuite) TestContact() {
 
 	// load a contact by URN instead (this one is in our testdata)
 	cURN := urns.URN("tel:+12067799192")
-	contact, err = models.ContactForURN(ctx, ts.rt, knChannel.OrgID(), knChannel, cURN, nil, "", true, clog)
+	contact, err = models.ContactForURN(ctx, ts.rt, knChannel, cURN, nil, "", true, clog)
 	ts.NoError(err)
 	ts.NotNil(contact)
 
@@ -155,7 +155,7 @@ func (ts *ModelsTestSuite) TestContact() {
 	// long name are truncated
 
 	longName := "LongRandomNameHPGBRDjZvkz7y58jI2UPkio56IKGaMvaeDTvF74Q5SUkIHozFn1MLELfjX7vRrFto8YG2KPVaWzekgmFbkuxujIotFAgfhHqoHKW5c177FUtKf5YK9KbY8hp0x7PxIFY3MS5lMyMA5ELlqIgikThpr"
-	contact3, err := models.ContactForURN(ctx, ts.rt, knChannel.OrgID(), knChannel, urn, nil, longName, true, clog)
+	contact3, err := models.ContactForURN(ctx, ts.rt, knChannel, urn, nil, longName, true, clog)
 	ts.NoError(err)
 
 	ts.Equal(null.String(longName[0:127]), contact3.Name_)
@@ -206,10 +206,10 @@ func (ts *ModelsTestSuite) TestContactRace() {
 	var err1, err2 error
 
 	go func() {
-		contact1, err1 = models.ContactForURN(ctx, ts.rt, knChannel.OrgID(), knChannel, urn, nil, "Ryan Lewis", true, clog)
+		contact1, err1 = models.ContactForURN(ctx, ts.rt, knChannel, urn, nil, "Ryan Lewis", true, clog)
 	}()
 	go func() {
-		contact2, err2 = models.ContactForURN(ctx, ts.rt, knChannel.OrgID(), knChannel, urn, nil, "Ryan Lewis", true, clog)
+		contact2, err2 = models.ContactForURN(ctx, ts.rt, knChannel, urn, nil, "Ryan Lewis", true, clog)
 	}()
 
 	time.Sleep(time.Second)
@@ -227,7 +227,7 @@ func (ts *ModelsTestSuite) TestContactURN() {
 
 	ctx := context.Background()
 
-	contact, err := models.ContactForURN(ctx, ts.rt, knChannel.OrgID_, knChannel, urn, nil, "", true, clog)
+	contact, err := models.ContactForURN(ctx, ts.rt, knChannel, urn, nil, "", true, clog)
 	ts.NoError(err)
 	ts.NotNil(contact)
 
@@ -235,7 +235,7 @@ func (ts *ModelsTestSuite) TestContactURN() {
 	ts.NoError(err)
 	defer tx.Rollback()
 
-	contact, err = models.ContactForURN(ctx, ts.rt, fbChannel.OrgID_, fbChannel, urn, map[string]string{"token1": "chestnut"}, "", true, clog)
+	contact, err = models.ContactForURN(ctx, ts.rt, fbChannel, urn, map[string]string{"token1": "chestnut"}, "", true, clog)
 	ts.NoError(err)
 	ts.NotNil(contact)
 
@@ -281,15 +281,33 @@ func (ts *ModelsTestSuite) TestContactURN() {
 	ts.NoError(tx.Commit())
 	ts.Equal(null.Map[string]{"token1": "chestnut", "token2": "sesame", "token3": "peanut"}, fbURN.AuthTokens)
 
+	// and the new token was written, not just added to the URN we got back
+	tx, err = ts.rt.DB.Beginx()
+	ts.NoError(err)
+	defer tx.Rollback()
+
+	storedURN, err := models.GetContactURNByIdentity(ctx, tx, fbChannel.OrgID_, urn)
+	ts.NoError(err)
+	ts.Equal(null.Map[string]{"token1": "chestnut", "token2": "sesame", "token3": "peanut"}, storedURN.AuthTokens)
+
+	// a new URN doesn't store tokens with empty values
+	emptyTokenURN, err := models.GetOrCreateContactURN(ctx, tx, fbChannel, contact.ID_, urns.URN("tel:+12065559876"), map[string]string{"token4": "", "token5": "walnut"})
+	ts.NoError(err)
+	storedURN, err = models.GetContactURNByIdentity(ctx, tx, fbChannel.OrgID_, urns.URN("tel:+12065559876"))
+	ts.NoError(err)
+	ts.Equal(emptyTokenURN.ID, storedURN.ID)
+	ts.Equal(null.Map[string]{"token5": "walnut"}, storedURN.AuthTokens)
+	ts.NoError(tx.Rollback())
+
 	// test that we don't use display when looking up URNs
 	tgChannel := ts.getChannel("TG", "dbc126ed-66bc-4e28-b67b-81dc3327c98a")
 	tgURN := urns.URN("telegram:12345")
 
-	tgContact, err := models.ContactForURN(ctx, ts.rt, tgChannel.OrgID_, tgChannel, tgURN, nil, "", true, clog)
+	tgContact, err := models.ContactForURN(ctx, ts.rt, tgChannel, tgURN, nil, "", true, clog)
 	ts.NoError(err)
 
 	tgURNDisplay := urns.URN("telegram:12345#Jane")
-	displayContact, err := models.ContactForURN(ctx, ts.rt, tgChannel.OrgID_, tgChannel, tgURNDisplay, nil, "", true, clog)
+	displayContact, err := models.ContactForURN(ctx, ts.rt, tgChannel, tgURNDisplay, nil, "", true, clog)
 
 	ts.NoError(err)
 	ts.Equal(tgContact.URNID_, displayContact.URNID_)
@@ -312,13 +330,13 @@ func (ts *ModelsTestSuite) TestContactURN() {
 	wait.Add(2)
 	go func() {
 		var err2 error
-		contact2, err2 = models.ContactForURN(ctx, ts.rt, knChannel.OrgID(), knChannel, urn2, nil, "", true, clog)
+		contact2, err2 = models.ContactForURN(ctx, ts.rt, knChannel, urn2, nil, "", true, clog)
 		ts.NoError(err2)
 		wait.Done()
 	}()
 	go func() {
 		var err3 error
-		contact3, err3 = models.ContactForURN(ctx, ts.rt, knChannel.OrgID(), knChannel, urn2, nil, "", true, clog)
+		contact3, err3 = models.ContactForURN(ctx, ts.rt, knChannel, urn2, nil, "", true, clog)
 		ts.NoError(err3)
 		wait.Done()
 	}()
@@ -338,7 +356,7 @@ func (ts *ModelsTestSuite) TestContactURNMetadata() {
 
 	ctx := context.Background()
 
-	knContact, err := models.ContactForURN(ctx, ts.rt, knChannel.OrgID_, knChannel, knURN, nil, "", true, clog)
+	knContact, err := models.ContactForURN(ctx, ts.rt, knChannel, knURN, nil, "", true, clog)
 	ts.NoError(err)
 
 	tx, err := ts.rt.DB.Beginx()
@@ -351,7 +369,7 @@ func (ts *ModelsTestSuite) TestContactURNMetadata() {
 
 	// looking up contact by fbURN should update channel_id on the URN but NOT reorder priorities
 	// (priority reordering is delegated to mailroom)
-	fbContact, err := models.ContactForURN(ctx, ts.rt, fbChannel.OrgID_, fbChannel, fbURN, nil, "", true, clog)
+	fbContact, err := models.ContactForURN(ctx, ts.rt, fbChannel, fbURN, nil, "", true, clog)
 	ts.NoError(err)
 
 	ts.Equal(fbContact.ID_, knContact.ID_)
@@ -1062,7 +1080,7 @@ func (ts *ModelsTestSuite) TestContactForMsg() {
 		return m
 	}
 	lookup := func(urn urns.URN) *models.Contact {
-		c, err := models.ContactForURN(ctx, ts.rt, waChannel.OrgID_, waChannel, urn, nil, "", false, clog)
+		c, err := models.ContactForURN(ctx, ts.rt, waChannel, urn, nil, "", false, clog)
 		ts.NoError(err)
 		return c
 	}
@@ -1119,7 +1137,7 @@ func (ts *ModelsTestSuite) TestContactForMsg() {
 
 	// existing contact known only by a BSUID: a message with a new phone number and that BSUID is matched to it
 	// (not duplicated) and the phone number is added to it
-	existingByBSUID, err := models.ContactForURN(ctx, ts.rt, waChannel.OrgID_, waChannel, "whatsapp:US.5555", nil, "", true, clog)
+	existingByBSUID, err := models.ContactForURN(ctx, ts.rt, waChannel, "whatsapp:US.5555", nil, "", true, clog)
 	ts.NoError(err)
 
 	matched, err := models.ContactForMsg(ctx, ts.rt, newWAMsg("whatsapp:12065555555", "whatsapp:US.5555"), clog)
@@ -1148,7 +1166,7 @@ func (ts *ModelsTestSuite) TestContactForMsg() {
 
 	// existing contact known by the phone number, BSUID owned by a shell contact: matched by the phone number and
 	// the BSUID is to be appended, as mailroom will reassign it
-	shell, err := models.ContactForURN(ctx, ts.rt, waChannel.OrgID_, waChannel, "whatsapp:US.8888", nil, "", true, clog)
+	shell, err := models.ContactForURN(ctx, ts.rt, waChannel, "whatsapp:US.8888", nil, "", true, clog)
 	ts.NoError(err)
 
 	matchedByPhone, err := models.ContactForMsg(ctx, ts.rt, newWAMsg("whatsapp:12065555555", "whatsapp:US.8888"), clog)
@@ -1253,7 +1271,7 @@ func (ts *ModelsTestSuite) TestWriteMsg() {
 	ts.NotNil(m.CreatedOn)
 	ts.NotNil(m.ModifiedOn)
 
-	contact, err := models.ContactForURN(ctx, ts.rt, m.OrgID, knChannel, urn, nil, "", true, clog)
+	contact, err := models.ContactForURN(ctx, ts.rt, knChannel, urn, nil, "", true, clog)
 	ts.NoError(err)
 	ts.Equal(null.String("test contact"), contact.Name_)
 	ts.Equal(m.OrgID, contact.OrgID_)
@@ -1424,7 +1442,7 @@ func (ts *ModelsTestSuite) TestChannelEvent() {
 	err := models.WriteChannelEvent(ctx, ts.rt, event, clog)
 	ts.NoError(err)
 
-	contact, err := models.ContactForURN(ctx, ts.rt, channel.OrgID_, channel, urn, nil, "", true, clog)
+	contact, err := models.ContactForURN(ctx, ts.rt, channel, urn, nil, "", true, clog)
 	ts.NoError(err)
 	ts.Equal(null.String("kermit frog"), contact.Name_)
 
@@ -1506,7 +1524,7 @@ func (ts *ModelsTestSuite) TestMailroomEvents() {
 	urn := urns.URN("tel:+12065551616")
 
 	// ensure contact exists before event write so contact_created is false
-	_, err := models.ContactForURN(ctx, ts.rt, channel.OrgID_, channel, urn, nil, "kermit frog", true, clog)
+	_, err := models.ContactForURN(ctx, ts.rt, channel, urn, nil, "kermit frog", true, clog)
 	ts.NoError(err)
 
 	event := models.NewChannelEvent(channel, models.EventTypeReferral, urn, clog).
@@ -1516,7 +1534,7 @@ func (ts *ModelsTestSuite) TestMailroomEvents() {
 	err = models.WriteChannelEvent(ctx, ts.rt, event, clog)
 	ts.NoError(err)
 
-	contact, err := models.ContactForURN(ctx, ts.rt, channel.OrgID_, channel, urn, nil, "", true, clog)
+	contact, err := models.ContactForURN(ctx, ts.rt, channel, urn, nil, "", true, clog)
 	ts.NoError(err)
 	ts.Equal(null.String("kermit frog"), contact.Name_)
 	ts.False(contact.IsNew_)
