@@ -281,6 +281,24 @@ func (ts *ModelsTestSuite) TestContactURN() {
 	ts.NoError(tx.Commit())
 	ts.Equal(null.Map[string]{"token1": "chestnut", "token2": "sesame", "token3": "peanut"}, fbURN.AuthTokens)
 
+	// and the new token was written, not just added to the URN we got back
+	tx, err = ts.rt.DB.Beginx()
+	ts.NoError(err)
+	defer tx.Rollback()
+
+	storedURN, err := models.GetContactURNByIdentity(ctx, tx, fbChannel.OrgID_, urn)
+	ts.NoError(err)
+	ts.Equal(null.Map[string]{"token1": "chestnut", "token2": "sesame", "token3": "peanut"}, storedURN.AuthTokens)
+
+	// a new URN doesn't store tokens with empty values
+	emptyTokenURN, err := models.GetOrCreateContactURN(ctx, tx, fbChannel, contact.ID_, urns.URN("tel:+12065559876"), map[string]string{"token4": "", "token5": "walnut"})
+	ts.NoError(err)
+	storedURN, err = models.GetContactURNByIdentity(ctx, tx, fbChannel.OrgID_, urns.URN("tel:+12065559876"))
+	ts.NoError(err)
+	ts.Equal(emptyTokenURN.ID, storedURN.ID)
+	ts.Equal(null.Map[string]{"token5": "walnut"}, storedURN.AuthTokens)
+	ts.NoError(tx.Rollback())
+
 	// test that we don't use display when looking up URNs
 	tgChannel := ts.getChannel("TG", "dbc126ed-66bc-4e28-b67b-81dc3327c98a")
 	tgURN := urns.URN("telegram:12345")

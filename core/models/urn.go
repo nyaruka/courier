@@ -127,8 +127,12 @@ func GetOrCreateContactURN(ctx context.Context, db *sqlx.Tx, channel *Channel, c
 		return nil, fmt.Errorf("error looking up URN by identity: %w", err)
 	}
 
-	// we didn't find it, so insert it as is - it already has our channel, contact, display and auth tokens
+	// we didn't find it, so insert it - it already has our channel, contact and display, and takes the auth tokens
+	// the same way an existing URN would, so ones with empty values aren't stored
 	if err == sql.ErrNoRows {
+		contactURN.AuthTokens = null.Map[string]{}
+		utils.MapUpdate(contactURN.AuthTokens, authTokens)
+
 		if err := InsertContactURN(ctx, db, contactURN); err != nil {
 			return nil, fmt.Errorf("error inserting URN: %w", err)
 		}
