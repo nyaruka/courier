@@ -257,7 +257,7 @@ func (s *Server) channelHandleWrapper(handler channels.Handler, handlerFunc chan
 			}
 		}()
 
-		clog := models.NewChannelLogForIncoming(logType, channel, recorder, handler.RedactValues(channel))
+		clog := models.NewChannelLog(logType, channel, recorder, handler.RedactValues(channel))
 
 		events, hErr := handlerFunc(ctx, channel, recorder.ResponseWriter, r, clog)
 

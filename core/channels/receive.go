@@ -60,14 +60,15 @@ func Receive(h Handler, kind ReceiveKind, fn ReceiveFunc) HandleFunc {
 			}
 		}
 
-		return AcceptedEvents(results), respond(ctx, h, w, r, in, results, ferr)
+		accepted := AcceptedEvents(results)
+		return accepted, respond(ctx, h, w, r, in, results, accepted, ferr)
 	}
 }
 
 // respond answers the request, now that everything it contained has been written. A failure in the request
 // itself is answered here and logged at request level - it's the provider's problem, which is what separates
 // it from a write failure, which Receive hands back to the server as courier's own.
-func respond(ctx context.Context, h Handler, w http.ResponseWriter, r *http.Request, in *Received, results []WriteResult, ferr error) error {
+func respond(ctx context.Context, h Handler, w http.ResponseWriter, r *http.Request, in *Received, results []WriteResult, accepted []Event, ferr error) error {
 	c := in.Channel()
 
 	if ferr != nil {
@@ -85,8 +86,7 @@ func respond(ctx context.Context, h Handler, w http.ResponseWriter, r *http.Requ
 			LogRequestError(r, c, unauthenticated.Err)
 			return RespondData(w, http.StatusUnauthorized, "Unauthorized", []any{NewErrorData(unauthenticated.Err.Error())})
 		}
-		LogRequestError(r, c, ferr)
-		return h.RespondError(ctx, w, ferr)
+		return RespondRequestError(ctx, h, w, r, c, ferr)
 	}
 
 	// a request we found nothing in is one we ignored, rather than one we handled emptily - which saves
@@ -101,37 +101,25 @@ func respond(ctx context.Context, h Handler, w http.ResponseWriter, r *http.Requ
 	// called rather than to whatever the request happened to carry, which is why this reads the batch's
 	// declared kind instead of inspecting its contents - a status callback that also stopped a contact still
 	// answers as a status callback.
-	events := AcceptedEvents(results)
-
 	switch in.Kind() {
 	case ReceiveKindMsg:
-		msgs := make([]*models.MsgIn, 0, len(events))
-		for _, e := range events {
-			if m, ok := e.(*models.MsgIn); ok {
-				msgs = append(msgs, m)
-			}
-		}
-		return h.RespondMsgs(ctx, w, c, msgs)
-
+		return h.RespondMsgs(ctx, w, c, eventsOf[*models.MsgIn](accepted))
 	case ReceiveKindStatus:
-		statuses := make([]*models.StatusUpdate, 0, len(events))
-		for _, e := range events {
-			if s, ok := e.(*models.StatusUpdate); ok {
-				statuses = append(statuses, s)
-			}
-		}
-		return h.RespondStatuses(ctx, w, c, statuses)
-
+		return h.RespondStatuses(ctx, w, c, eventsOf[*models.StatusUpdate](accepted))
 	case ReceiveKindEvent:
-		chEvents := make([]*models.ChannelEvent, 0, len(events))
-		for _, e := range events {
-			if ce, ok := e.(*models.ChannelEvent); ok {
-				chEvents = append(chEvents, ce)
-			}
-		}
-		return RespondEvents(w, chEvents)
-
+		return RespondEvents(w, eventsOf[*models.ChannelEvent](accepted))
 	default:
 		return RespondReceived(w, results)
 	}
+}
+
+// the events of type T among the given events
+func eventsOf[T Event](events []Event) []T {
+	matched := make([]T, 0, len(events))
+	for _, e := range events {
+		if t, ok := e.(T); ok {
+			matched = append(matched, t)
+		}
+	}
+	return matched
 }

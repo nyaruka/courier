@@ -101,12 +101,6 @@ func NewChannelLog(t svclogs.Type, ch *Channel, r *httpx.Recorder, redactVals []
 	return l
 }
 
-// NewChannelLogForIncoming creates a new channel log for an incoming request, the type of which won't be known
-// until the handler completes.
-func NewChannelLogForIncoming(logType svclogs.Type, ch *Channel, r *httpx.Recorder, redactVals []string) *ChannelLog {
-	return NewChannelLog(logType, ch, r, redactVals)
-}
-
 // NewChannelLogForSend creates a new channel log for a message send
 func NewChannelLogForSend(msg *MsgOut, redactVals []string) *ChannelLog {
 	return NewChannelLog(ChannelLogTypeMsgSend, msg.Channel(), nil, redactVals)

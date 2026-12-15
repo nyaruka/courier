@@ -130,7 +130,7 @@ WHERE
 // mailroom as created, since unlike one created for an incoming message or event, nothing else will tell mailroom
 // about it.
 func GetContact(ctx context.Context, rt *runtime.Runtime, channel *Channel, urn urns.URN, authTokens map[string]string, name string, allowCreate bool, clog *ChannelLog) (*Contact, error) {
-	contact, err := contactForURN(ctx, rt, channel.OrgID_, channel, urn, authTokens, name, allowCreate, clog)
+	contact, err := contactForURN(ctx, rt, channel, urn, authTokens, name, allowCreate, clog)
 	if err != nil || contact == nil || !contact.IsNew_ {
 		return contact, err
 	}
@@ -148,7 +148,8 @@ func GetContact(ctx context.Context, rt *runtime.Runtime, channel *Channel, urn 
 }
 
 // contactForURN first tries to look up a contact for the passed in URN, if not finding one then creating one
-func contactForURN(ctx context.Context, rt *runtime.Runtime, org OrgID, channel *Channel, urn urns.URN, authTokens map[string]string, name string, allowCreate bool, clog *ChannelLog) (*Contact, error) {
+func contactForURN(ctx context.Context, rt *runtime.Runtime, channel *Channel, urn urns.URN, authTokens map[string]string, name string, allowCreate bool, clog *ChannelLog) (*Contact, error) {
+	org := channel.OrgID_
 	log := slog.With("org_id", org, "urn", urn.Identity(), "channel_uuid", channel.UUID(), "log_uuid", clog.UUID)
 
 	// try to look up our contact by URN
@@ -245,7 +246,7 @@ func contactForURN(ctx context.Context, rt *runtime.Runtime, org OrgID, channel 
 
 		if dbutil.IsUniqueViolation(err) {
 			// if this was a duplicate URN, start over with a contact lookup
-			return contactForURN(ctx, rt, org, channel, urn, authTokens, name, true, clog)
+			return contactForURN(ctx, rt, channel, urn, authTokens, name, true, clog)
 		}
 		return nil, fmt.Errorf("error getting URN for contact: %w", err)
 	}
@@ -253,7 +254,7 @@ func contactForURN(ctx context.Context, rt *runtime.Runtime, org OrgID, channel 
 	// we stole the URN from another contact, roll back and start over
 	if contactURN.PrevContactID != NilContactID {
 		tx.Rollback()
-		return contactForURN(ctx, rt, org, channel, urn, authTokens, name, true, clog)
+		return contactForURN(ctx, rt, channel, urn, authTokens, name, true, clog)
 	}
 
 	// all is well, we created the new contact, commit and move forward
@@ -349,15 +350,15 @@ func contactCreated(orgID OrgID) {
 // is reused rather than duplicated when the phone number appears. Otherwise a new contact is created. The other URNs
 // are left for mailroom to append where that will succeed (see appendableURNs).
 func contactForMsg(ctx context.Context, rt *runtime.Runtime, m *MsgIn, clog *ChannelLog) (*Contact, error) {
-	org, channel := m.Channel_.OrgID(), m.Channel_
+	channel := m.Channel_
 
 	// simple case: no other URNs to consider, look up or create by the primary URN
 	if len(m.OtherURNs_) == 0 {
-		return contactForURN(ctx, rt, org, channel, m.URN_, m.URNAuthTokens_, m.ContactName_, true, clog)
+		return contactForURN(ctx, rt, channel, m.URN_, m.URNAuthTokens_, m.ContactName_, true, clog)
 	}
 
 	// try the primary URN first, without creating a contact
-	contact, err := contactForURN(ctx, rt, org, channel, m.URN_, m.URNAuthTokens_, m.ContactName_, false, clog)
+	contact, err := contactForURN(ctx, rt, channel, m.URN_, m.URNAuthTokens_, m.ContactName_, false, clog)
 	if err != nil {
 		return nil, err
 	}
@@ -367,29 +368,31 @@ func contactForMsg(ctx context.Context, rt *runtime.Runtime, m *MsgIn, clog *Cha
 		if contact != nil {
 			break
 		}
-		contact, err = contactForURN(ctx, rt, org, channel, other, nil, "", false, clog)
+		contact, err = contactForURN(ctx, rt, channel, other, nil, "", false, clog)
 		if err != nil {
 			return nil, err
 		}
-		if contact != nil {
-			// add the primary URN to it so the message stays attributed to the primary URN
-			cu, added, err := claimURN(ctx, rt, channel, contact, m.URN_, m.URNAuthTokens_)
-			if err != nil {
-				return nil, err
-			}
-			if !added {
-				// the primary URN was created for another contact while we were looking, start over with a lookup
-				return contactForMsg(ctx, rt, m, clog)
-			}
-			contact.URNID_ = cu.ID
-			contact.URNs_ = append(contact.URNs_, string(m.URN_.Identity()))
-			rt.Stats.RecordContactMatchedByOtherURN()
+		if contact == nil {
+			continue
 		}
+
+		// add the primary URN to it so the message stays attributed to the primary URN
+		cu, added, err := claimURN(ctx, rt, channel, contact, m.URN_, m.URNAuthTokens_)
+		if err != nil {
+			return nil, err
+		}
+		if !added {
+			// the primary URN was created for another contact while we were looking, start over with a lookup
+			return contactForMsg(ctx, rt, m, clog)
+		}
+		contact.URNID_ = cu.ID
+		contact.URNs_ = append(contact.URNs_, string(m.URN_.Identity()))
+		rt.Stats.RecordContactMatchedByOtherURN()
 	}
 
 	// no existing contact matched any URN, create one from the primary URN
 	if contact == nil {
-		contact, err = contactForURN(ctx, rt, org, channel, m.URN_, m.URNAuthTokens_, m.ContactName_, true, clog)
+		contact, err = contactForURN(ctx, rt, channel, m.URN_, m.URNAuthTokens_, m.ContactName_, true, clog)
 		if err != nil {
 			return nil, err
 		}

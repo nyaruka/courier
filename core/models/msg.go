@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -160,13 +161,16 @@ INSERT INTO
     VALUES(:org_id, :uuid, 'I', :text, :attachments, 'T', 1, 0, FALSE, 'P', FALSE,
              'V', 'P', :external_identifier, :channel_id, :contact_id, :contact_urn_id, :created_on, :created_on, :sent_on, :log_uuids)`
 
+func logUUIDsArray(uuids []svclogs.UUID) pq.StringArray {
+	a := make(pq.StringArray, len(uuids))
+	for i := range uuids {
+		a[i] = string(uuids[i])
+	}
+	return a
+}
+
 // InsertIncomingMsg inserts the passed in incoming message into the database
 func InsertIncomingMsg(ctx context.Context, db *sqlx.DB, m *MsgIn, contact *Contact) error {
-	logUUIDs := make(pq.StringArray, len(m.LogUUIDs))
-	for i := range m.LogUUIDs {
-		logUUIDs[i] = string(m.LogUUIDs[i])
-	}
-
 	row := &dbMsgIn{
 		OrgID:              m.Channel_.OrgID(),
 		UUID:               m.UUID_,
@@ -178,7 +182,7 @@ func InsertIncomingMsg(ctx context.Context, db *sqlx.DB, m *MsgIn, contact *Cont
 		ContactURNID:       contact.URNID_,
 		CreatedOn:          m.CreatedOn_,
 		SentOn:             m.ReceivedOn_,
-		LogUUIDs:           logUUIDs,
+		LogUUIDs:           logUUIDsArray(m.LogUUIDs),
 	}
 
 	_, err := db.NamedExecContext(ctx, sqlInsertIncomingMsg, row)
@@ -257,14 +261,7 @@ func writeMsg(ctx context.Context, rt *runtime.Runtime, m *MsgIn, clog *ChannelL
 		}
 	}
 
-	// try to write it our db
-	contact, err := writeMsgToDB(ctx, rt, m, clog)
-	if err != nil {
-		if dbutil.IsUniqueViolation(err) {
-			slog.Warn("duplicate incoming message detected, ignoring", "msg", m.UUID())
-			return nil
-		}
-
+	if err := writeAndQueueMsg(ctx, rt, m, clog); err != nil {
 		// a message from a new contact in a workspace at its contact limit can't be written now and won't be
 		// able to be written later either, so it isn't spooled - the caller decides what to tell the provider
 		if isLimitReached(err) {
@@ -279,16 +276,27 @@ func writeMsg(ctx context.Context, rt *runtime.Runtime, m *MsgIn, clog *ChannelL
 		}
 		return nil
 	}
+	return nil
+}
+
+// writes the given message to the database and queues it to mailroom, treating a duplicate as already written
+func writeAndQueueMsg(ctx context.Context, rt *runtime.Runtime, m *MsgIn, clog *ChannelLog) error {
+	contact, err := writeMsgToDB(ctx, rt, m, clog)
+	if err != nil {
+		if dbutil.IsUniqueViolation(err) {
+			slog.Warn("duplicate incoming message detected, ignoring", "msg", m.UUID())
+			return nil
+		}
+		return err
+	}
 
 	rc := rt.VK.Get()
 	defer rc.Close()
 
-	// queue to mailroom for handling
 	if err := queueMsgHandling(ctx, rc, contact, m); err != nil {
 		slog.Error("error queueing msg handling", "error", err, "msg", m.UUID_, "contact", contact.ID_)
 	}
-
-	return err
+	return nil
 }
 
 func writeMsgToDB(ctx context.Context, rt *runtime.Runtime, m *MsgIn, clog *ChannelLog) (*Contact, error) {
@@ -361,13 +369,7 @@ func flushMsg(ctx context.Context, rt *runtime.Runtime, m *MsgIn) error {
 	// create log tho it won't be written
 	clog := NewChannelLog(ChannelLogTypeReceive, channel, nil, nil)
 
-	// try to write it our db
-	contact, err := writeMsgToDB(ctx, rt, m, clog)
-	if err != nil {
-		if dbutil.IsUniqueViolation(err) {
-			slog.Warn("duplicate incoming message detected, ignoring", "msg", m.UUID())
-			return nil
-		}
+	if err := writeAndQueueMsg(ctx, rt, m, clog); err != nil {
 		if isLimitReached(err) {
 			// the workspace filled up while this was spooled, and retrying won't help
 			slog.Warn("dropping spooled msg from new contact in workspace at contact limit", "msg", m.UUID())
@@ -375,21 +377,22 @@ func flushMsg(ctx context.Context, rt *runtime.Runtime, m *MsgIn) error {
 		}
 		return err // fail? oh well, we'll try again later
 	}
-
-	rc := rt.VK.Get()
-	defer rc.Close()
-
-	// queue to mailroom for handling
-	if err := queueMsgHandling(ctx, rc, contact, m); err != nil {
-		slog.Error("error queueing handling for de-spooled message", "error", err, "msg", m.UUID_, "contact", contact.ID_)
-	}
-
 	return nil
 }
 
 func msgHash(m *MsgIn) string {
 	hash := sha1.Sum([]byte(m.Text_ + "|" + strings.Join(m.Attachments_, "|")))
 	return hex.EncodeToString(hash[:])
+}
+
+// receivedExtIDKey is the dedupe key for a message received with an external ID
+func receivedExtIDKey(ch *Channel, urn urns.URN, extID string) string {
+	return fmt.Sprintf("%s|%s|%s", ch.UUID(), urn.Identity(), extID)
+}
+
+// receivedMsgKey is the dedupe key for messages received without an external ID, cleared when we send to that URN
+func receivedMsgKey(ch *Channel, urn urns.URN) string {
+	return fmt.Sprintf("%s|%s", ch.UUID(), urn.Identity())
 }
 
 // checks to see if this message has already been received and if so returns its UUID
@@ -399,14 +402,14 @@ func checkMsgAlreadyReceived(ctx context.Context, rt *runtime.Runtime, m *MsgIn)
 
 	// if we have an external id use that
 	if m.ExternalID_ != "" {
-		fingerprint := fmt.Sprintf("%s|%s|%s", m.Channel().UUID(), m.URN().Identity(), m.ExternalID())
+		fingerprint := receivedExtIDKey(m.Channel(), m.URN(), m.ExternalID())
 
 		if uuid, _ := receivedExternalIDs.Get(ctx, rc, fingerprint); uuid != "" {
 			return MsgUUID(uuid)
 		}
 	} else {
 		// otherwise de-dup based on text received from that channel+urn since last send
-		fingerprint := fmt.Sprintf("%s|%s", m.Channel().UUID(), m.URN().Identity())
+		fingerprint := receivedMsgKey(m.Channel(), m.URN())
 
 		if uuidAndHash, _ := receivedMsgs.Get(ctx, rc, fingerprint); uuidAndHash != "" {
 			prevUUID := uuidAndHash[:36]
@@ -428,13 +431,13 @@ func recordMsgReceived(ctx context.Context, rt *runtime.Runtime, m *MsgIn) {
 	defer rc.Close()
 
 	if m.ExternalID_ != "" {
-		fingerprint := fmt.Sprintf("%s|%s|%s", m.Channel().UUID(), m.URN().Identity(), m.ExternalID())
+		fingerprint := receivedExtIDKey(m.Channel(), m.URN(), m.ExternalID())
 
 		if err := receivedExternalIDs.Set(ctx, rc, fingerprint, string(m.UUID())); err != nil {
 			slog.Error("error recording received external id", "msg", m.UUID(), "error", err)
 		}
 	} else {
-		fingerprint := fmt.Sprintf("%s|%s", m.Channel().UUID(), m.URN().Identity())
+		fingerprint := receivedMsgKey(m.Channel(), m.URN())
 
 		if err := receivedMsgs.Set(ctx, rc, fingerprint, fmt.Sprintf("%s|%s", m.UUID(), msgHash(m))); err != nil {
 			slog.Error("error recording received msg", "msg", m.UUID(), "error", err)
@@ -444,7 +447,7 @@ func recordMsgReceived(ctx context.Context, rt *runtime.Runtime, m *MsgIn) {
 
 // clearMsgSeen clears our seen incoming messages for the passed in channel and URN
 func clearMsgSeen(ctx context.Context, vc redis.Conn, m *MsgOut) {
-	fingerprint := fmt.Sprintf("%s|%s", m.Channel().UUID(), m.URN().Identity())
+	fingerprint := receivedMsgKey(m.Channel(), m.URN())
 
 	if err := receivedMsgs.Del(ctx, vc, fingerprint); err != nil {
 		slog.Error("error clearing received msgs", "urn", m.URN().Identity(), "error", err)
@@ -524,12 +527,7 @@ type ContactReference struct {
 
 // HasOtherURN returns true if the contact has the given URN in their OtherURNs list
 func (c *ContactReference) HasOtherURN(urn urns.URN) bool {
-	for _, u := range c.OtherURNs {
-		if u.Identity() == urn.Identity() {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(c.OtherURNs, func(u urns.URN) bool { return u.Identity() == urn.Identity() })
 }
 
 // FlowReference is a reference to a flow on a queued outgoing message

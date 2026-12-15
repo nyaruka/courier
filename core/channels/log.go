@@ -51,11 +51,7 @@ func LogRequestError(r *http.Request, channel *models.Channel, err error) {
 }
 
 func getElapsedMS(r *http.Request) float64 {
-	start := r.Context().Value(contextRequestStart)
-	if start == nil {
-		return -1
-	}
-	startTime, isTime := start.(time.Time)
+	startTime, isTime := r.Context().Value(contextRequestStart).(time.Time)
 	if !isTime {
 		return -1
 	}
