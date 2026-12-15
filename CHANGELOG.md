@@ -1,3 +1,6 @@
+## v26.3.98 (2026-12-15)
+ * Simplify core by sharing duplicated helpers and dropping redundant work
+
 ## v26.3.97 (2026-12-14)
  * Only nudge mailroom once per drain of a contact's queue
 
