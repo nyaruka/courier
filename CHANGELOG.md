@@ -1,3 +1,6 @@
+## v26.3.99 (2026-12-16)
+ * Nudge mailroom with the process_contact_queue task name
+
 ## v26.3.98 (2026-12-15)
  * Simplify core by sharing duplicated helpers and dropping redundant work
 
