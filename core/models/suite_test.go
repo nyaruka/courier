@@ -1696,6 +1696,10 @@ func (ts *ModelsTestSuite) assertQueuedContactTask(contactID models.ContactID, e
 	assertvk.LLen(ts.T(), rc, fmt.Sprintf("c:1:%d", contactID), 1)
 	assertvk.Get(ts.T(), rc, fmt.Sprintf("c:1:%d:state", contactID), "nudged")
 
+	nudge, err := redis.String(rc.Do("LINDEX", "{tasks:realtime}:o:1/1", 0))
+	ts.NoError(err)
+	ts.Contains(nudge, fmt.Sprintf(`"type":"process_contact_queue","task":{"contact_id":%d}`, contactID))
+
 	data, err := redis.Bytes(rc.Do("LPOP", fmt.Sprintf("c:1:%d", contactID)))
 	ts.NoError(err)
 

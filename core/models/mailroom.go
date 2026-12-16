@@ -92,7 +92,7 @@ func queueMailroomTask(ctx context.Context, rc redis.Conn, taskType string, orgI
 
 	// the task which nudges mailroom to drain the contact's queue, if it isn't already
 	nudgeJSON := jsonx.MustMarshal(mrTask{
-		Type:     "handle_contact_event",
+		Type:     "process_contact_queue",
 		Task:     mrContactTask{ContactID: contactID},
 		QueuedOn: time.Now(),
 	})
