@@ -18,8 +18,17 @@ var testChannel = test.NewMockChannel("8eb23e93-5ecb-45ba-b726-3b064e0c568c", "R
 	},
 )
 
+// a channel with no secret, which no request can authenticate against
+var noSecretChannel = test.NewMockChannel("4a2d7a1f-5c4e-4c8b-9a3d-2f1e0b6c7d8e", "RC", "1234", "",
+	[]string{urns.RocketChat.Prefix},
+	map[string]any{
+		models.ConfigBaseURL: "https://my.rocket.chat/api/apps/public/684202ed-1461-4983-9ea7-fde74b15026c",
+		configBotUsername:    "rocket.cat",
+	},
+)
+
 func TestIncoming(t *testing.T) {
-	RunIncomingTests(t, []*models.Channel{testChannel}, newHandler, "testdata/incoming.json", nil)
+	RunIncomingTests(t, []*models.Channel{testChannel, noSecretChannel}, newHandler, "testdata/incoming.json", nil)
 }
 
 func TestOutgoing(t *testing.T) {

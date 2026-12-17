@@ -60,6 +60,9 @@ func fetchAttachment(ctx context.Context, rt *runtime.Runtime, r *http.Request) 
 	}
 
 	handler := channels.GetHandler(ch.ChannelType())
+	if handler == nil {
+		return nil, fmt.Errorf("no handler for channel type %s", ch.ChannelType())
+	}
 	clog := models.NewChannelLogForAttachmentFetch(ch, handler.RedactValues(ch))
 
 	attachment, err := FetchAndStoreAttachment(ctx, rt, ch, fa.URL, clog)

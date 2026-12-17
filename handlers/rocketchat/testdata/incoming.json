@@ -166,5 +166,67 @@
             "type": "receive",
             "errors": []
         }
+    },
+    {
+        "label": "Wrong Secret",
+        "url": "/c/rc/8eb23e93-5ecb-45ba-b726-3b064e0c568c/receive",
+        "headers": {
+            "Authorization": "Token 987654321"
+        },
+        "data": {
+            "user": {
+                "urn": "direct:john.doe",
+                "username": "john.doe",
+                "full_name": "John Doe"
+            },
+            "text": "Hello World"
+        },
+        "response": {
+            "status": 401,
+            "body": {
+                "message": "Unauthorized",
+                "data": [
+                    {
+                        "type": "error",
+                        "error": "invalid Authorization header"
+                    }
+                ]
+            }
+        },
+        "log": {
+            "type": "receive",
+            "errors": []
+        }
+    },
+    {
+        "label": "Empty Secret",
+        "url": "/c/rc/4a2d7a1f-5c4e-4c8b-9a3d-2f1e0b6c7d8e/receive",
+        "headers": {
+            "Authorization": "Token "
+        },
+        "data": {
+            "user": {
+                "urn": "direct:john.doe",
+                "username": "john.doe",
+                "full_name": "John Doe"
+            },
+            "text": "Hello World"
+        },
+        "response": {
+            "status": 401,
+            "body": {
+                "message": "Unauthorized",
+                "data": [
+                    {
+                        "type": "error",
+                        "error": "invalid Authorization header"
+                    }
+                ]
+            }
+        },
+        "log": {
+            "type": "receive",
+            "errors": []
+        }
     }
 ]

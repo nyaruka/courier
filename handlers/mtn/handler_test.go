@@ -33,4 +33,8 @@ func TestOutgoing(t *testing.T) {
 
 	cpAddressChannel := test.NewMockChannel("8eb23e93-5ecb-45ba-b726-3b064e0c56ab", "MTN", "2020", "US", []string{urns.Phone.Prefix}, map[string]any{models.ConfigAuthToken: "customer-secret123", models.ConfigAPIKey: "customer-key", configCPAddress: "FOO"})
 	RunOutgoingTests(t, cpAddressChannel, newHandler, "testdata/outgoing_cp_address.json", opts)
+
+	// without a cached access token, sends have to fetch one first
+	tokenOpts := &OutgoingOptions{CheckRedacted: opts.CheckRedacted, FreeURLs: []string{"https://api.mtn.com/v1/oauth/"}}
+	RunOutgoingTests(t, defaultChannel, newHandler, "testdata/outgoing_token.json", tokenOpts)
 }

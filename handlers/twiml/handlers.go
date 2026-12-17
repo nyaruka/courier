@@ -331,7 +331,7 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 		}
 
 		// see if we can parse the error if we have one
-		if resp.StatusCode/100 != 2 && len(respBody) > 0 {
+		if resp.StatusCode/100 != 2 {
 			errorCode, _ := jsonparser.GetInt(respBody, "code")
 			if errorCode != 0 {
 				if errorCode == errorStopped {
@@ -429,7 +429,7 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 			}
 
 			// see if we can parse the error if we have one
-			if resp.StatusCode/100 != 2 && len(respBody) > 0 {
+			if resp.StatusCode/100 != 2 {
 				errorCode, _ := jsonparser.GetInt(respBody, "code")
 				if errorCode != 0 {
 					if errorCode == errorStopped {

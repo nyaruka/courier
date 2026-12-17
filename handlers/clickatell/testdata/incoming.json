@@ -256,7 +256,7 @@
                     {
                         "type": "status",
                         "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
-                        "status": "S",
+                        "status": "D",
                         "external_id": "msg1"
                     }
                 ]
@@ -267,7 +267,7 @@
                 "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
                 "channel_id": 101,
                 "external_identifier": "msg1",
-                "status": "S",
+                "status": "D",
                 "log_uuid": "019b3c94-2748-7000-abdc-ad24069ca9bf"
             }
         ],

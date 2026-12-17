@@ -33,6 +33,7 @@ func DecodeAndValidateForm(form any, r *http.Request) error {
 		if err := r.ParseMultipartForm(maxBodyReadBytes); err != nil {
 			return err
 		}
+		defer r.MultipartForm.RemoveAll()
 	} else {
 		if err := r.ParseForm(); err != nil {
 			return err

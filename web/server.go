@@ -23,6 +23,9 @@ import (
 	"github.com/nyaruka/gocommon/svclogs"
 )
 
+// maxRequestBodyBytes caps what a provider can send us, since a request is held in memory to be recorded
+const maxRequestBodyBytes = 10 * 1024 * 1024
+
 // NewServer creates a new Server for the passed in runtime. The server will have to be started
 // afterwards, which is when configuration options are checked.
 func NewServer(rt *runtime.Runtime) *Server {
@@ -229,9 +232,17 @@ func (s *Server) channelHandleWrapper(handler channels.Handler, handlerFunc chan
 		ctx, cancel := context.WithTimeout(baseCtx, time.Second*30)
 		defer cancel()
 		r = r.WithContext(ctx)
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+		}
 
 		recorder, err := httpx.NewRecorder(r, w, true)
 		if err != nil {
+			if maxErr := (*http.MaxBytesError)(nil); errors.As(err, &maxErr) {
+				channels.LogRequestError(r, nil, err)
+				channels.RespondError(w, http.StatusRequestEntityTooLarge, err)
+				return
+			}
 			channels.RespondRequestError(ctx, handler, w, r, nil, err)
 			return
 		}

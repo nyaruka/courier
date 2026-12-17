@@ -1,0 +1,186 @@
+[
+    {
+        "label": "Token Fetch Connection Error",
+        "msg": {
+            "text": "Simple Message",
+            "urn": "jiochat:12345"
+        },
+        "http_mocks": {
+            "https://channels.jiochat.com/auth/token.action": [
+                {
+                    "status": 500,
+                    "body": "Error"
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://channels.jiochat.com/auth/token.action",
+                "headers": {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                "body": {
+                    "grant_type": "client_credentials",
+                    "client_id": "app-id",
+                    "client_secret": "secret123"
+                }
+            }
+        ],
+        "cost": 0,
+        "error": {
+            "message": "error fetching new access token: channel connection failed",
+            "retryable": true,
+            "log_error": {
+                "code": "connection_failed",
+                "message": "Connection to server failed."
+            }
+        },
+        "log_errors": []
+    },
+    {
+        "label": "Token Fetch Credentials Rejected",
+        "msg": {
+            "text": "Simple Message",
+            "urn": "jiochat:12345"
+        },
+        "http_mocks": {
+            "https://channels.jiochat.com/auth/token.action": [
+                {
+                    "status": 401,
+                    "body": {
+                        "error": "invalid_client"
+                    }
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://channels.jiochat.com/auth/token.action",
+                "headers": {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                "body": {
+                    "grant_type": "client_credentials",
+                    "client_id": "app-id",
+                    "client_secret": "secret123"
+                }
+            }
+        ],
+        "cost": 0,
+        "error": {
+            "message": "error fetching new access token: channel config invalid",
+            "loggable": true,
+            "log_error": {
+                "code": "channel_config",
+                "message": "Channel configuration is missing required values."
+            }
+        },
+        "log_errors": []
+    },
+    {
+        "label": "Token Fetch Missing Token",
+        "msg": {
+            "text": "Simple Message",
+            "urn": "jiochat:12345"
+        },
+        "http_mocks": {
+            "https://channels.jiochat.com/auth/token.action": [
+                {
+                    "status": 200,
+                    "body": {}
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://channels.jiochat.com/auth/token.action",
+                "headers": {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                "body": {
+                    "grant_type": "client_credentials",
+                    "client_id": "app-id",
+                    "client_secret": "secret123"
+                }
+            }
+        ],
+        "cost": 0,
+        "error": {
+            "message": "error fetching new access token: response not expected values",
+            "loggable": true,
+            "log_error": {
+                "code": "response_unexpected",
+                "message": "Response doesn't match expected values."
+            }
+        },
+        "log_errors": [
+            {
+                "code": "response_value_missing",
+                "message": "Unable to find 'access_token' response."
+            }
+        ]
+    },
+    {
+        "label": "Token Fetched And Sent",
+        "msg": {
+            "text": "Simple Message",
+            "urn": "jiochat:12345"
+        },
+        "http_mocks": {
+            "https://channels.jiochat.com/auth/token.action": [
+                {
+                    "status": 200,
+                    "body": {
+                        "access_token": "FETCHED_TOKEN",
+                        "expires_in": "3600"
+                    }
+                }
+            ],
+            "https://channels.jiochat.com/custom/custom_send.action": [
+                {
+                    "status": 200,
+                    "body": ""
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://channels.jiochat.com/auth/token.action",
+                "headers": {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                "body": {
+                    "grant_type": "client_credentials",
+                    "client_id": "app-id",
+                    "client_secret": "secret123"
+                }
+            },
+            {
+                "method": "POST",
+                "url": "https://channels.jiochat.com/custom/custom_send.action",
+                "headers": {
+                    "Accept": "application/json",
+                    "Authorization": "Bearer FETCHED_TOKEN",
+                    "Content-Type": "application/json"
+                },
+                "body": {
+                    "msgtype": "text",
+                    "touser": "12345",
+                    "text": {
+                        "content": "Simple Message"
+                    }
+                }
+            }
+        ],
+        "cost": 1,
+        "log_errors": []
+    }
+]

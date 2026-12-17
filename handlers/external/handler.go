@@ -170,6 +170,9 @@ func (h *handler) receiveMessage(ctx context.Context, channel *models.Channel, r
 		var err error
 		if strings.Contains(contentType, "multipart/form-data") {
 			err = r.ParseMultipartForm(10000000)
+			if err == nil {
+				defer r.MultipartForm.RemoveAll()
+			}
 		} else {
 			err = r.ParseForm()
 		}
