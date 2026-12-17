@@ -1,3 +1,8 @@
+## v26.3.100 (2026-12-17)
+ * Update to gocommon v1.102.1 and other dependencies
+ * Limit the permissions of workflow tokens
+ * Pull CI images through mirror.gcr.io
+
 ## v26.3.99 (2026-12-16)
  * Nudge mailroom with the process_contact_queue task name
 
