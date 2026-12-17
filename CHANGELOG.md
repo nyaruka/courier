@@ -1,3 +1,12 @@
+## v26.3.101 (2026-12-17)
+ * Fail MTN and JioChat sends when a token response has no access token, rather than retrying
+ * Authenticate Slack and RocketChat webhooks, cap request bodies and clean up multipart temp files
+ * Fix handlers reporting the wrong status for failed or delivered messages
+ * Fix handlers dropping or mangling message content
+ * Keep split parts within max for multibyte text and don't decode text that only looks like base64
+ * Recover handler send panics, fix status retries and shutdown order
+ * Update to gocommon v1.102.2 and phonenumbers v2.1.2
+
 ## v26.3.100 (2026-12-17)
  * Update to gocommon v1.102.1 and other dependencies
  * Limit the permissions of workflow tokens
