@@ -108,4 +108,8 @@ func TestOutgoing(t *testing.T) {
 	maxMsgLength = 160
 
 	RunOutgoingTests(t, testChannels[0], newHandler, "testdata/outgoing.json", &OutgoingOptions{CheckRedacted: []string{"secret123"}, Setup: setupBackend})
+
+	// without a cached access token, sends have to fetch one first
+	tokenOpts := &OutgoingOptions{CheckRedacted: []string{"secret123"}, FreeURLs: []string{"https://channels.jiochat.com/auth/"}}
+	RunOutgoingTests(t, testChannels[0], newHandler, "testdata/outgoing_token.json", tokenOpts)
 }

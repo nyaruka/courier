@@ -70,7 +70,8 @@ type statusForm struct {
 var statusMapping = map[string]models.MsgStatus{
 	"queued":      models.MsgStatusWired,
 	"delivered":   models.MsgStatusDelivered,
-	"undelivered": models.MsgStatusSent,
+	"undelivered": models.MsgStatusFailed,
+	"failed":      models.MsgStatusFailed,
 	"sent":        models.MsgStatusSent,
 	"rejected":    models.MsgStatusFailed,
 }

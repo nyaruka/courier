@@ -3,6 +3,7 @@ package handlertest
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -163,7 +164,8 @@ func newSendErrorInfo(err error) *SendErrorInfo {
 		return nil
 	}
 	info := &SendErrorInfo{Message: err.Error()}
-	if serr, ok := err.(*channels.SendError); ok {
+	var serr *channels.SendError
+	if errors.As(err, &serr) {
 		info.Retryable = serr.Retryable()
 		info.Loggable = serr.Loggable()
 		info.NotSent = serr.NotSent()

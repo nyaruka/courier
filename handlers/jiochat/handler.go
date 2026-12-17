@@ -158,7 +158,7 @@ type mtPayload struct {
 func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.SendResult, clog *models.ChannelLog) error {
 	accessToken, err := h.getAccessToken(msg.Channel(), clog)
 	if err != nil {
-		return channels.ErrChannelConfig
+		return err
 	}
 
 	parts := handlers.SplitMsgByChannel(msg.Channel(), handlers.GetTextAndAttachments(msg), maxMsgLength)
@@ -300,7 +300,11 @@ func (h *handler) fetchAccessToken(channel *models.Channel, clog *models.Channel
 	req.Header.Set("Accept", "application/json")
 
 	resp, respBody, err := h.RequestHTTP(req, clog)
-	if err != nil || resp.StatusCode/100 != 2 {
+	if err := handlers.ErrorFromResponse(resp, err); err != nil {
+		// any other non-2xx means our credentials were rejected
+		if err == channels.ErrResponseStatus {
+			return "", 0, channels.ErrChannelConfig
+		}
 		return "", 0, err
 	}
 

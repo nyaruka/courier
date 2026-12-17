@@ -51,19 +51,19 @@ type statusPayload struct {
 }
 
 var statusMapping = map[int]models.MsgStatus{
-	1:  models.MsgStatusFailed, // incorrect msg id
-	2:  models.MsgStatusWired,  // queued
-	3:  models.MsgStatusSent,   // delivered to upstream gateway
-	4:  models.MsgStatusSent,   // delivered to upstream gateway
-	5:  models.MsgStatusFailed, // error in message
-	6:  models.MsgStatusFailed, // terminated by user
-	7:  models.MsgStatusFailed, // error delivering
-	8:  models.MsgStatusWired,  // msg received
-	9:  models.MsgStatusFailed, // error routing
-	10: models.MsgStatusFailed, // expired
-	11: models.MsgStatusWired,  // delayed but queued
-	12: models.MsgStatusFailed, // out of credit
-	14: models.MsgStatusFailed, // too long
+	1:  models.MsgStatusFailed,    // incorrect msg id
+	2:  models.MsgStatusWired,     // queued
+	3:  models.MsgStatusSent,      // delivered to upstream gateway
+	4:  models.MsgStatusDelivered, // received by recipient
+	5:  models.MsgStatusFailed,    // error in message
+	6:  models.MsgStatusFailed,    // terminated by user
+	7:  models.MsgStatusFailed,    // error delivering
+	8:  models.MsgStatusWired,     // msg received
+	9:  models.MsgStatusFailed,    // error routing
+	10: models.MsgStatusFailed,    // expired
+	11: models.MsgStatusWired,     // delayed but queued
+	12: models.MsgStatusFailed,    // out of credit
+	14: models.MsgStatusFailed,    // too long
 }
 
 // receiveStatus is our receive function for status updates

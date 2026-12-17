@@ -171,6 +171,70 @@
         }
     },
     {
+        "label": "Undelivered Status",
+        "url": "/c/pl/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/status/",
+        "data": "MessageUUID=12345\u0026status=undelivered\u0026To=%2B60124361111\u0026From=2020",
+        "response": {
+            "status": 200,
+            "body": {
+                "message": "Status Update Accepted",
+                "data": [
+                    {
+                        "type": "status",
+                        "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                        "status": "F",
+                        "external_id": "12345"
+                    }
+                ]
+            }
+        },
+        "statuses": [
+            {
+                "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                "channel_id": 101,
+                "external_identifier": "12345",
+                "status": "F",
+                "log_uuid": "019ae23d-0468-7000-9bec-ac1926c0e3c7"
+            }
+        ],
+        "log": {
+            "type": "msg_status",
+            "errors": []
+        }
+    },
+    {
+        "label": "Failed Status",
+        "url": "/c/pl/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/status/",
+        "data": "MessageUUID=12345\u0026status=failed\u0026To=%2B60124361111\u0026From=2020",
+        "response": {
+            "status": 200,
+            "body": {
+                "message": "Status Update Accepted",
+                "data": [
+                    {
+                        "type": "status",
+                        "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                        "status": "F",
+                        "external_id": "12345"
+                    }
+                ]
+            }
+        },
+        "statuses": [
+            {
+                "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                "channel_id": 101,
+                "external_identifier": "12345",
+                "status": "F",
+                "log_uuid": "019aee08-6d28-7000-ba9a-8c34955ac51e"
+            }
+        ],
+        "log": {
+            "type": "msg_status",
+            "errors": []
+        }
+    },
+    {
         "label": "Invalid Status Address",
         "url": "/c/pl/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/status/",
         "data": "ParentMessageUUID=12345\u0026status=sent\u0026MessageUUID=123\u0026To=%2B60124361111\u0026From=1515",

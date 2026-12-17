@@ -9,7 +9,10 @@
             "https://api.weixin.qq.com/cgi-bin/message/custom/send*": [
                 {
                     "status": 200,
-                    "body": ""
+                    "body": {
+                        "errcode": 0,
+                        "errmsg": "ok"
+                    }
                 }
             ]
         },
@@ -43,11 +46,17 @@
             "https://api.weixin.qq.com/cgi-bin/message/custom/send*": [
                 {
                     "status": 200,
-                    "body": ""
+                    "body": {
+                        "errcode": 0,
+                        "errmsg": "ok"
+                    }
                 },
                 {
                     "status": 200,
-                    "body": ""
+                    "body": {
+                        "errcode": 0,
+                        "errmsg": "ok"
+                    }
                 }
             ]
         },
@@ -99,7 +108,10 @@
             "https://api.weixin.qq.com/cgi-bin/message/custom/send*": [
                 {
                     "status": 200,
-                    "body": ""
+                    "body": {
+                        "errcode": 0,
+                        "errmsg": "ok"
+                    }
                 }
             ]
         },
@@ -155,6 +167,57 @@
             }
         ],
         "cost": 1,
+        "error": {
+            "message": "response status code",
+            "log_error": {
+                "code": "response_status",
+                "message": "Response has non-success status code."
+            }
+        },
+        "log_errors": []
+    },
+    {
+        "label": "Error In Response Body",
+        "msg": {
+            "text": "Error Message",
+            "urn": "wechat:12345"
+        },
+        "http_mocks": {
+            "https://api.weixin.qq.com/cgi-bin/message/custom/send*": [
+                {
+                    "status": 200,
+                    "body": {
+                        "errcode": 45015,
+                        "errmsg": "response out of time limit"
+                    }
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://api.weixin.qq.com/cgi-bin/message/custom/send?access_token=ACCESS_TOKEN",
+                "headers": {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                "body": {
+                    "msgtype": "text",
+                    "touser": "12345",
+                    "text": {
+                        "content": "Error Message"
+                    }
+                }
+            }
+        ],
+        "cost": 1,
+        "error": {
+            "message": "response status code",
+            "log_error": {
+                "code": "response_status",
+                "message": "Response has non-success status code."
+            }
+        },
         "log_errors": []
     },
     {

@@ -194,13 +194,15 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json")
 
-		resp, _, err := h.RequestHTTP(req, clog)
+		resp, respBody, err := h.RequestHTTP(req, clog)
 		res.AddCost(1)
-		if err != nil || resp.StatusCode/100 == 5 {
-			return channels.ErrConnectionFailed
+		if err := handlers.ErrorFromResponse(resp, err); err != nil {
+			return err
 		}
-		if handlers.IsThrottled(resp) {
-			return channels.ErrConnectionThrottled
+
+		// WeChat reports errors in a 200 response, success is errcode 0
+		if errcode, err := jsonparser.GetInt(respBody, "errcode"); err != nil || errcode != 0 {
+			return channels.ErrResponseStatus
 		}
 	}
 
