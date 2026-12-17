@@ -239,7 +239,7 @@ func (h *handler) fetchAccessToken(channel *models.Channel, clog *models.Channel
 	token, err := jsonparser.GetString(respBody, "access_token")
 	if err != nil {
 		clog.Error(models.ErrorResponseValueMissing("access_token"))
-		return "", 0, err
+		return "", 0, channels.ErrResponseUnexpected
 	}
 
 	expirationStr, _ := jsonparser.GetString(respBody, "expires_in")

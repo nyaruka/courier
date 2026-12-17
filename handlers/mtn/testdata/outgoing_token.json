@@ -121,7 +121,12 @@
         ],
         "cost": 0,
         "error": {
-            "message": "error fetching new access token: Key path not found"
+            "message": "error fetching new access token: response not expected values",
+            "loggable": true,
+            "log_error": {
+                "code": "response_unexpected",
+                "message": "Response doesn't match expected values."
+            }
         },
         "log_errors": [
             {
