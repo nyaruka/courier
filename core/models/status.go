@@ -295,6 +295,8 @@ func writeStatusUpdatesToDB(ctx context.Context, rt *runtime.Runtime, statuses [
 	}
 
 	if writeErr != nil {
+		// unresolved updates aren't retried, so log them as when the write succeeds
+		logUnresolved(slog.Default(), unresolved)
 		return nil, unwritten, writeErr
 	}
 	return unresolved, nil, nil

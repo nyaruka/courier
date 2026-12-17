@@ -45,6 +45,8 @@ func setupMedia(t *testing.T, rt *runtime.Runtime) {
 	thumbJPG := test.NewMockMedia("2f8db4b2-e21c-4fe4-a049-4dbcecf83cf6", "test.jpg", "image/jpeg", "http://mock.com/media/2f8db4b2-e21c-4fe4-a049-4dbcecf83cf6/test.jpg", 1024*1024, 640, 480, 0, nil)
 	videoMP4 := test.NewMockMedia("55be7386-6851-406f-9c02-2b17bd05eb45", "test.mp4", "video/mp4", "http://mock.com/media/55be7386-6851-406f-9c02-2b17bd05eb45/test.mp4", 1024*1024, 0, 0, 1000, []*models.Media{thumbJPG})
 
+	videoNoThumb := test.NewMockMedia("6c3b4e8a-58f9-4a36-9a77-3e5cd3a1b0f2", "nothumb.mp4", "video/mp4", "http://mock.com/media/6c3b4e8a-58f9-4a36-9a77-3e5cd3a1b0f2/nothumb.mp4", 1024*1024, 0, 0, 1000, nil)
+
 	videoMOV := test.NewMockMedia("1a1a5b81-6f4f-4bf9-9dfc-e0e13c8b0d47", "test.mov", "video/quicktime", "http://mock.com/media/1a1a5b81-6f4f-4bf9-9dfc-e0e13c8b0d47/test.mov", 100*1024*1024, 0, 0, 2000, nil)
 
 	filePDF := test.NewMockMedia("4b3a4a4e-2b4f-4bb1-9e0f-e19d17f0d0ea", "test.pdf", "application/pdf", "http://mock.com/media/4b3a4a4e-2b4f-4bb1-9e0f-e19d17f0d0ea/test.pdf", 100*1024*1024, 0, 0, 0, nil)
@@ -52,6 +54,7 @@ func setupMedia(t *testing.T, rt *runtime.Runtime) {
 	testsuite.InsertMedia(t, rt, imageJPG)
 	testsuite.InsertMedia(t, rt, audioMP3)
 	testsuite.InsertMedia(t, rt, videoMP4)
+	testsuite.InsertMedia(t, rt, videoNoThumb)
 	testsuite.InsertMedia(t, rt, videoMOV)
 	testsuite.InsertMedia(t, rt, filePDF)
 }

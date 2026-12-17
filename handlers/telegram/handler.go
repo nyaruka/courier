@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
+	"unicode/utf16"
 
 	"github.com/nyaruka/courier/v26/core/channels"
 	"github.com/nyaruka/courier/v26/core/models"
@@ -233,7 +233,7 @@ var sendableMediaTypes = []handlers.MediaType{
 	handlers.MediaTypeImage, handlers.MediaTypeVideo, handlers.MediaTypeAudio, handlers.MediaTypeApplication,
 }
 
-// https://core.telegram.org/bots/api#sendphoto
+// in UTF-16 code units, see https://core.telegram.org/bots/api#sendphoto
 const maxCaptionLength = 1024
 
 func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.SendResult, clog *models.ChannelLog) error {
@@ -258,7 +258,7 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 
 	// we only caption if there is only a single attachment, and the text fits in a caption
 	caption := ""
-	if len(attachments) == 1 && utf8.RuneCountInString(msg.Text()) <= maxCaptionLength {
+	if len(attachments) == 1 && len(utf16.Encode([]rune(msg.Text()))) <= maxCaptionLength {
 		caption = msg.Text()
 	}
 

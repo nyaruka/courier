@@ -1219,5 +1219,49 @@
             }
         },
         "log_errors": []
+    },
+    {
+        "label": "Send Video Attachment Without Thumbnail",
+        "msg": {
+            "text": "My Video!",
+            "urn": "line:uabcdefghij",
+            "attachments": [
+                "video/mp4:http://mock.com/media/6c3b4e8a-58f9-4a36-9a77-3e5cd3a1b0f2/nothumb.mp4"
+            ]
+        },
+        "http_mocks": {
+            "https://api.line.me/v2/bot/message/push": [
+                {
+                    "status": 200,
+                    "body": {}
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://api.line.me/v2/bot/message/push",
+                "headers": {
+                    "Accept": "application/json",
+                    "Authorization": "Bearer AccessToken",
+                    "Content-Type": "application/json"
+                },
+                "body": {
+                    "to": "uabcdefghij",
+                    "messages": [
+                        {
+                            "type": "text",
+                            "text": "http://mock.com/media/6c3b4e8a-58f9-4a36-9a77-3e5cd3a1b0f2/nothumb.mp4"
+                        },
+                        {
+                            "type": "text",
+                            "text": "My Video!"
+                        }
+                    ]
+                }
+            }
+        ],
+        "cost": 1,
+        "log_errors": []
     }
 ]

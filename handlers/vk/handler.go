@@ -77,6 +77,9 @@ const (
 	actionSaveUploadedPhotoInfo = "/photos.saveMessagesPhoto.json"
 )
 
+// VK's limit on uploaded photos
+const maxMediaBytes = 50 * 1024 * 1024
+
 func init() {
 	channels.RegisterHandler(newHandler)
 }
@@ -567,9 +570,12 @@ func (h *handler) downloadMedia(mediaURL string) (io.Reader, error) {
 		return nil, fmt.Errorf("error downloading media: status %d", res.StatusCode)
 	}
 
-	body, err := io.ReadAll(res.Body)
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxMediaBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(body) > maxMediaBytes {
+		return nil, fmt.Errorf("error downloading media: larger than %d bytes", maxMediaBytes)
 	}
 	return bytes.NewReader(body), nil
 }
