@@ -51,11 +51,15 @@ func newHandler(rt *runtime.Runtime, r *channels.Routes) channels.Handler {
 func (h *handler) receiveAny(ctx context.Context, channel *models.Channel, r *http.Request, payload *moPayload, in *channels.Received, clog *models.ChannelLog) error {
 	if payload.Type == "url_verification" {
 		in.As(channels.ReceiveKindVerify)
+	}
 
-		validationToken := channel.StringConfigForKey(configValidationToken, "")
-		if !utils.SecretEqual(payload.Token, validationToken) {
-			return channels.Unauthenticated(fmt.Errorf("wrong validation token for channel: %s", channel.UUID()))
-		}
+	// Slack includes the verification token in every event it sends us
+	validationToken := channel.StringConfigForKey(configValidationToken, "")
+	if validationToken == "" || !utils.SecretEqual(payload.Token, validationToken) {
+		return channels.Unauthenticated(fmt.Errorf("wrong validation token for channel: %s", channel.UUID()))
+	}
+
+	if payload.Type == "url_verification" {
 		return channels.Reply("text/plain", []byte(payload.Challenge))
 	}
 

@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/buger/jsonparser"
 	"github.com/nyaruka/courier/v26/core/channels"
 	"github.com/nyaruka/courier/v26/core/models"
 	"github.com/nyaruka/courier/v26/handlers"
 	"github.com/nyaruka/courier/v26/runtime"
+	"github.com/nyaruka/courier/v26/utils"
 	"github.com/nyaruka/gocommon/jsonx"
 	"github.com/nyaruka/gocommon/urns"
 )
@@ -57,7 +59,8 @@ type moPayload struct {
 func (h *handler) receiveMessage(ctx context.Context, channel *models.Channel, r *http.Request, payload *moPayload, in *channels.Received, clog *models.ChannelLog) error {
 	// check authorization
 	secret := channel.StringConfigForKey(models.ConfigSecret, "")
-	if fmt.Sprintf("Token %s", secret) != r.Header.Get("Authorization") {
+	auth := r.Header.Get("Authorization")
+	if secret == "" || !strings.HasPrefix(auth, "Token ") || !utils.SecretEqual(auth[6:], secret) {
 		return channels.Unauthenticated(fmt.Errorf("invalid Authorization header"))
 	}
 

@@ -85,6 +85,14 @@ func TestIncoming(t *testing.T) {
 		assert.Len(t, clogs[1].HttpLogs, 1)
 	}
 
+	// a request body over our limit is refused before it's buffered
+	req, _ = http.NewRequest("GET", "http://localhost:8180/c/mck/e4bb1578-29da-4fa5-a214-9da19dd24230/receive?from=2065551212&text=hello", strings.NewReader(strings.Repeat("x", 11*1024*1024)))
+	resp, err = http.DefaultClient.Do(req)
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, resp.StatusCode)
+	resp.Body.Close()
+	assert.Len(t, clogs, 2)
+
 	// and both logs should be written to storage since this channel type stores them
 	rt.Dynamo.Main.Flush()
 	stored := 0
@@ -491,6 +499,12 @@ func TestFetchAttachment(t *testing.T) {
 	statusCode, respBody = submit(`{"channel_uuid": "0665bf36-4d2e-4c3f-b8a1-9f8e6a5c2d71", "channel_type": "CHP", "url": "http://mock.com/media/hello2.jpg"}`, "sesame")
 	assert.Equal(t, 200, statusCode)
 	assert.Contains(t, string(respBody), `"image/jpeg"`)
+
+	// a fetch for a channel type with no handler is an error rather than a panic
+	testsuite.InsertChannel(t, rt, test.NewMockChannel("5b1f3c7e-8d2a-4e6f-9c0b-1a2d3e4f5a6b", "ZZ", "", "", []string{urns.Phone.Prefix}, nil))
+	statusCode, respBody = submit(`{"channel_uuid": "5b1f3c7e-8d2a-4e6f-9c0b-1a2d3e4f5a6b", "channel_type": "ZZ", "url": "http://mock.com/media/hello2.jpg"}`, "sesame")
+	assert.NotEqual(t, 200, statusCode)
+	assert.Contains(t, string(respBody), `no handler for channel type ZZ`)
 
 	// and channel logs should have been written for the fetches - except the webchat one
 	require.Eventually(t, func() bool {

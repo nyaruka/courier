@@ -81,10 +81,50 @@
         }
     },
     {
+        "label": "Receive Msg With Wrong Token",
+        "url": "/c/sl/8eb23e93-5ecb-45ba-b726-3b064e0c568c/receive/",
+        "data": {
+            "token": "abc321",
+            "team_id": "T061EG9R6",
+            "api_app_id": "A0PNCHHK2",
+            "event": {
+                "type": "message",
+                "channel": "U0123ABCDEF",
+                "user": "U0123ABCDEF",
+                "text": "Hello World!",
+                "ts": "1355517523.000005",
+                "event_ts": "1355517523.000005",
+                "channel_type": "im"
+            },
+            "type": "event_callback",
+            "authed_teams": [
+                "T061EG9R6"
+            ],
+            "event_id": "Ev0PV52K21",
+            "event_time": 1355517523
+        },
+        "response": {
+            "status": 401,
+            "body": {
+                "message": "Unauthorized",
+                "data": [
+                    {
+                        "type": "error",
+                        "error": "wrong validation token for channel: 8eb23e93-5ecb-45ba-b726-3b064e0c568c"
+                    }
+                ]
+            }
+        },
+        "log": {
+            "type": "receive",
+            "errors": []
+        }
+    },
+    {
         "label": "Receive image file",
         "url": "/c/sl/8eb23e93-5ecb-45ba-b726-3b064e0c568c/receive/",
         "data": {
-            "token": "Bwf82iq5kCEkHOzRQ7p4FqkQ",
+            "token": "one-long-verification-token",
             "team_id": "T03CN5KTA6S",
             "api_app_id": "A03FTC8MZ63",
             "event": {
@@ -182,7 +222,7 @@
         "label": "Receive audio file",
         "url": "/c/sl/8eb23e93-5ecb-45ba-b726-3b064e0c568c/receive/",
         "data": {
-            "token": "Bwf82iq5kCEkHOzRQ7p4FqkQ",
+            "token": "one-long-verification-token",
             "team_id": "T03CN5KTA6S",
             "api_app_id": "A03FTC8MZ63",
             "event": {
@@ -280,7 +320,7 @@
         "label": "Receive video file (not allowed)",
         "url": "/c/sl/8eb23e93-5ecb-45ba-b726-3b064e0c568c/receive/",
         "data": {
-            "token": "Bwf82iq5kCEkHOzRQ7p4FqkQ",
+            "token": "one-long-verification-token",
             "team_id": "T03CN5KTA6S",
             "api_app_id": "A03FTC8MZ63",
             "event": {
