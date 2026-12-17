@@ -170,7 +170,9 @@ func (h *handler) GetChannel(ctx context.Context, r *http.Request) (*models.Chan
 			return nil, fmt.Errorf("no changes found")
 		}
 
-		channelAddress = payload.Entry[0].Changes[0].Value.Metadata.PhoneNumberID
+		if metadata := payload.Entry[0].Changes[0].Value.Metadata; metadata != nil {
+			channelAddress = metadata.PhoneNumberID
+		}
 		if channelAddress == "" {
 			return nil, fmt.Errorf("no channel address found")
 		}
@@ -277,15 +279,21 @@ func (h *handler) parseFacebookInstagramPayload(channel *models.Channel, payload
 		msg := entry.Messaging[0]
 
 		// ignore this entry if it is to another page
-		if channel.Address() != msg.Recipient.ID {
+		if msg.Recipient == nil || channel.Address() != msg.Recipient.ID {
 			continue
 		}
 
 		date := parseTimestamp(msg.Timestamp)
 
-		sender := msg.Sender.UserRef
-		if sender == "" {
-			sender = msg.Sender.ID
+		// checkbox plugin optins have no sender, only a user ref in the optin
+		var sender string
+		if msg.Sender != nil {
+			sender = msg.Sender.UserRef
+			if sender == "" {
+				sender = msg.Sender.ID
+			}
+		} else if msg.OptIn != nil {
+			sender = msg.OptIn.UserRef
 		}
 
 		var urn urns.URN

@@ -1397,5 +1397,67 @@
             }
         },
         "log": null
+    },
+    {
+        "label": "Receive Checkbox OptIn",
+        "url": "/c/fba/receive",
+        "data": {
+            "object": "page",
+            "entry": [
+                {
+                    "id": "1234567890",
+                    "messaging": [
+                        {
+                            "optin": {
+                                "ref": "optin_ref",
+                                "user_ref": "5678"
+                            },
+                            "recipient": {
+                                "id": "1234567890"
+                            },
+                            "timestamp": 1459991487970
+                        }
+                    ],
+                    "time": 1459991487970
+                }
+            ]
+        },
+        "response": {
+            "status": 200,
+            "body": {
+                "message": "Events Handled",
+                "data": [
+                    {
+                        "type": "event",
+                        "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c568c",
+                        "event_type": "referral",
+                        "urn": "facebook:5678",
+                        "received_on": "2016-04-07T01:11:27.97Z",
+                        "extra": {
+                            "referrer_id": "optin_ref"
+                        }
+                    }
+                ]
+            }
+        },
+        "events": [
+            {
+                "uuid": "019adbca-5a18-7000-bb96-d16c5890a73e",
+                "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c568c",
+                "urn": "facebook:5678",
+                "event_type": "referral",
+                "extra": {
+                    "referrer_id": "optin_ref"
+                },
+                "occurred_on": "2016-04-07T01:11:27.97Z",
+                "log_uuids": [
+                    "019adbca-5248-7000-9350-783de5e14029"
+                ]
+            }
+        ],
+        "log": {
+            "type": "receive",
+            "errors": []
+        }
     }
 ]

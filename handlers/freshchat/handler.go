@@ -72,22 +72,21 @@ func (h *handler) receiveMessage(ctx context.Context, channel *models.Channel, r
 	if err != nil {
 		return err
 	}
-	text := ""
-	mediaURL := ""
-	// our text is either "text" or "image"
+	// each part is either "text" or "image", and a message can have several of each
+	texts := make([]string, 0, 1)
+	mediaURLs := make([]string, 0)
 	for _, data := range payload.Data.Message.MessageParts {
-		if data.Text != nil {
-			text = data.Text.Content
+		if data.Text != nil && data.Text.Content != "" {
+			texts = append(texts, data.Text.Content)
 		}
-		if data.Image != nil {
-			mediaURL = string(data.Image.URL)
+		if data.Image != nil && data.Image.URL != "" {
+			mediaURLs = append(mediaURLs, string(data.Image.URL))
 		}
 	}
 	// build our msg
-	msg := models.NewIncomingMsg(channel, urn, text, payload.Data.Message.ID, clog).WithReceivedOn(date)
+	msg := models.NewIncomingMsg(channel, urn, strings.Join(texts, "\n"), payload.Data.Message.ID, clog).WithReceivedOn(date)
 
-	//add image
-	if mediaURL != "" {
+	for _, mediaURL := range mediaURLs {
 		msg.WithAttachment(mediaURL)
 	}
 	in.Msg(msg)

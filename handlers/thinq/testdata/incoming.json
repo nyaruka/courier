@@ -235,5 +235,49 @@
             "type": "msg_status",
             "errors": []
         }
+    },
+    {
+        "label": "Receive small attachment as base64",
+        "url": "/c/tq/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/receive/",
+        "data": "message=aGVsbG8gd29ybGQ%3D\u0026from=2065551234\u0026type=mms\u0026to=2065551212",
+        "response": {
+            "status": 200,
+            "body": {
+                "message": "Message Accepted",
+                "data": [
+                    {
+                        "type": "msg",
+                        "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                        "msg_uuid": "019a3429-c500-7000-aedf-1be7f3b14390",
+                        "text": "",
+                        "urn": "tel:+12065551234",
+                        "attachments": [
+                            "application/octet-stream:http://s3:8333/test-attachments/attachments/1/db43/0b6a/db430b6a-2274-4da7-ab9a-ef3cc2a94d02.bin"
+                        ],
+                        "received_on": "2025-10-30T08:09:03Z"
+                    }
+                ]
+            }
+        },
+        "msgs": [
+            {
+                "uuid": "019a3429-c500-7000-aedf-1be7f3b14390",
+                "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                "urn": "tel:+12065551234",
+                "text": "",
+                "attachments": [
+                    "application/octet-stream:http://s3:8333/test-attachments/attachments/1/db43/0b6a/db430b6a-2274-4da7-ab9a-ef3cc2a94d02.bin"
+                ],
+                "created_on": "2025-10-30T08:09:03Z",
+                "received_on": "2025-10-30T08:09:03Z",
+                "log_uuids": [
+                    "019a3429-b948-7000-b7bd-c0e012e5e307"
+                ]
+            }
+        ],
+        "log": {
+            "type": "receive",
+            "errors": []
+        }
     }
 ]

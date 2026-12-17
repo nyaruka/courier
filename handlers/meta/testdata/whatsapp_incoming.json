@@ -2305,5 +2305,57 @@
             "type": "receive",
             "errors": []
         }
+    },
+    {
+        "label": "Receive Change Without Metadata",
+        "url": "/c/wac/receive",
+        "data": {
+            "object": "whatsapp_business_account",
+            "entry": [
+                {
+                    "id": "8856996819413533",
+                    "changes": [
+                        {
+                            "value": {
+                                "messaging_product": "whatsapp",
+                                "contacts": [
+                                    {
+                                        "profile": {
+                                            "name": "Kerry Fisher"
+                                        },
+                                        "wa_id": "5678"
+                                    }
+                                ],
+                                "messages": [
+                                    {
+                                        "from": "5678",
+                                        "id": "external_id",
+                                        "timestamp": "1454119029",
+                                        "text": {
+                                            "body": "Hello World"
+                                        },
+                                        "type": "text"
+                                    }
+                                ]
+                            },
+                            "field": "messages"
+                        }
+                    ]
+                }
+            ]
+        },
+        "response": {
+            "status": 200,
+            "body": {
+                "message": "Error",
+                "data": [
+                    {
+                        "type": "error",
+                        "error": "no channel address found"
+                    }
+                ]
+            }
+        },
+        "log": null
     }
 ]
