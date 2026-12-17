@@ -152,23 +152,6 @@ func Start(rt *runtime.Runtime) error {
 // Stop stops the channel caches, spools and batched writers. Each piece is only stopped if it was started, so this
 // is safe to call twice, or after a Start that failed partway through.
 func Stop() {
-	if channelsByUUID != nil {
-		channelsByUUID.Stop()
-		channelsByUUID = nil
-	}
-	if channelsByAddr != nil {
-		channelsByAddr.Stop()
-		channelsByAddr = nil
-	}
-	if usersByID != nil {
-		usersByID.Stop()
-		usersByID = nil
-	}
-	if contactCounts != nil {
-		contactCounts.Stop()
-		contactCounts = nil
-	}
-
 	// stop our batched status writer and wait for it to flush fully
 	if statusWriter != nil {
 		statusWriter.Stop()
@@ -188,6 +171,24 @@ func Stop() {
 	if eventSpool != nil {
 		eventSpool.Stop()
 		eventSpool = nil
+	}
+
+	// stop our caches last as the spools' flushes look up channels
+	if channelsByUUID != nil {
+		channelsByUUID.Stop()
+		channelsByUUID = nil
+	}
+	if channelsByAddr != nil {
+		channelsByAddr.Stop()
+		channelsByAddr = nil
+	}
+	if usersByID != nil {
+		usersByID.Stop()
+		usersByID = nil
+	}
+	if contactCounts != nil {
+		contactCounts.Stop()
+		contactCounts = nil
 	}
 }
 

@@ -1,6 +1,7 @@
 package sender_test
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -108,4 +109,19 @@ func TestForemanStopWhilstBusy(t *testing.T) {
 		require.NoError(c, rt.DB.Get(&unsent, `SELECT count(*) FROM msgs_msg WHERE channel_id = $1 AND status != 'W'`, channel.ID()))
 		assert.Zero(c, unsent, "messages left unsent")
 	}, 20*time.Second, 100*time.Millisecond)
+}
+
+// a provider whose requests make the handler panic
+type panickingTransport struct{}
+
+func (t *panickingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	panic("boom")
+}
+
+func TestSendPanicRecovered(t *testing.T) {
+	rt := newRequeueTest(t, &panickingTransport{})
+
+	// a panic in the handler errors the message rather than crashing the process
+	uuid := rt.queue(nil)
+	rt.assertStatus(uuid, models.MsgStatusErrored, 1)
 }

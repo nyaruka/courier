@@ -244,7 +244,7 @@ func writeMsg(ctx context.Context, rt *runtime.Runtime, m *MsgIn, clog *ChannelL
 			}
 
 			var contentType, extension string
-			fileType, _ := filetype.Match(attData[:300])
+			fileType, _ := filetype.Match(attData[:min(len(attData), 300)])
 			if fileType != filetype.Unknown {
 				contentType = fileType.MIME.Value
 				extension = fileType.Extension
