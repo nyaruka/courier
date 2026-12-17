@@ -141,6 +141,16 @@
                     }
                 }
             ],
+            "https://api.vk.com/method/photos.getMessagesUploadServer.json?access_token=token123xyz&v=5.103": [
+                {
+                    "status": 200,
+                    "body": {
+                        "response": {
+                            "upload_url": "https://api.vk.com/upload"
+                        }
+                    }
+                }
+            ],
             "https://api.vk.com/method/photos.saveMessagesPhoto.json*": [
                 {
                     "status": 200,
@@ -172,6 +182,10 @@
             ]
         },
         "requests": [
+            {
+                "method": "POST",
+                "url": "https://api.vk.com/method/photos.getMessagesUploadServer.json?access_token=token123xyz&v=5.103"
+            },
             {
                 "method": "GET",
                 "url": "https://foo.bar/image.png"
@@ -552,5 +566,50 @@
             }
         },
         "log_errors": []
+    },
+    {
+        "label": "Send photo when upload server fails",
+        "msg": {
+            "urn": "vk:123456789",
+            "attachments": [
+                "image/png:https://foo.bar/image.png"
+            ]
+        },
+        "http_mocks": {
+            "https://api.vk.com/method/messages.send.json*": [
+                {
+                    "status": 200,
+                    "body": {
+                        "response": 1
+                    }
+                }
+            ],
+            "https://api.vk.com/method/photos.getMessagesUploadServer.json?access_token=token123xyz&v=5.103": [
+                {
+                    "status": 500,
+                    "body": "error"
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://api.vk.com/method/photos.getMessagesUploadServer.json?access_token=token123xyz&v=5.103"
+            },
+            {
+                "method": "POST",
+                "url": "https://api.vk.com/method/messages.send.json?access_token=token123xyz&attachment=&message=%0A%0Ahttps%3A%2F%2Ffoo.bar%2Fimage.png&random_id=0191e180-7d60-7000-aded-7d8b151cbd5b&user_id=123456789&v=5.103"
+            }
+        ],
+        "external_ids": [
+            "1"
+        ],
+        "cost": 1,
+        "log_errors": [
+            {
+                "code": "",
+                "message": "unable to get upload server URL"
+            }
+        ]
     }
 ]

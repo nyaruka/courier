@@ -68,10 +68,8 @@ func (h *handler) receiveMessage(ctx context.Context, channel *models.Channel, r
 		return err
 	}
 
-	// Hign connection URL encodes escapes ISO 8859 escape sequences
-	text, _ := url.QueryUnescape(form.Message)
-	// decode from ISO 8859
-	text = mime.BEncoding.Encode("ISO-8859-1", text)
+	// the form value is already unescaped but still ISO 8859-1, so decode it from that
+	text := mime.BEncoding.Encode("ISO-8859-1", form.Message)
 	text, _ = new(mime.WordDecoder).DecodeHeader(text)
 
 	msgID := ""

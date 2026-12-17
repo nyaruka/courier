@@ -382,7 +382,9 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 				msgText = ""
 
 			default:
+				// sent as a link, as a text message with no text is rejected and would fail the whole message
 				clog.Error(models.ErrorMediaUnsupported(mediaType))
+				msgText = mediaURL
 			}
 
 		} else {

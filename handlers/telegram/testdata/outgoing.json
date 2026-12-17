@@ -1432,12 +1432,138 @@
                 "unknown/foo:https://foo.bar/unknown.foo"
             ]
         },
-        "cost": 0,
+        "http_mocks": {
+            "*/botauth_token/sendMessage": [
+                {
+                    "status": 200,
+                    "body": {
+                        "ok": true,
+                        "result": {
+                            "message_id": 133
+                        }
+                    }
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://api.telegram.org/botauth_token/sendMessage",
+                "headers": {
+                    "Content-Type": "application/x-www-form-urlencoded"
+                },
+                "form": {
+                    "chat_id": [
+                        "12345"
+                    ],
+                    "parse_mode": [
+                        "Markdown"
+                    ],
+                    "reply_markup": [
+                        "{\"remove_keyboard\":true}"
+                    ],
+                    "text": [
+                        "My foo!"
+                    ]
+                }
+            }
+        ],
+        "external_ids": [
+            "133"
+        ],
+        "cost": 1,
         "log_errors": [
             {
                 "code": "media_unsupported",
                 "message": "Unsupported attachment media type: unknown/foo."
             }
         ]
+    },
+    {
+        "label": "Text too long for a caption is sent separately",
+        "msg": {
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "urn": "telegram:12345",
+            "attachments": [
+                "image/jpeg:https://foo.bar/image.jpg"
+            ]
+        },
+        "http_mocks": {
+            "*/botauth_token/sendMessage": [
+                {
+                    "status": 200,
+                    "body": {
+                        "ok": true,
+                        "result": {
+                            "message_id": 133
+                        }
+                    }
+                }
+            ],
+            "*/botauth_token/sendPhoto": [
+                {
+                    "status": 200,
+                    "body": {
+                        "ok": true,
+                        "result": {
+                            "message_id": 133
+                        }
+                    }
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://api.telegram.org/botauth_token/sendMessage",
+                "headers": {
+                    "Content-Type": "application/x-www-form-urlencoded"
+                },
+                "form": {
+                    "chat_id": [
+                        "12345"
+                    ],
+                    "parse_mode": [
+                        "Markdown"
+                    ],
+                    "reply_markup": [
+                        "{\"remove_keyboard\":true}"
+                    ],
+                    "text": [
+                        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                    ]
+                }
+            },
+            {
+                "method": "POST",
+                "url": "https://api.telegram.org/botauth_token/sendPhoto",
+                "headers": {
+                    "Content-Type": "application/x-www-form-urlencoded"
+                },
+                "form": {
+                    "caption": [
+                        ""
+                    ],
+                    "chat_id": [
+                        "12345"
+                    ],
+                    "parse_mode": [
+                        "Markdown"
+                    ],
+                    "photo": [
+                        "https://foo.bar/image.jpg"
+                    ],
+                    "reply_markup": [
+                        "{\"remove_keyboard\":true}"
+                    ]
+                }
+            }
+        ],
+        "external_ids": [
+            "133",
+            "133"
+        ],
+        "cost": 2,
+        "log_errors": []
     }
 ]

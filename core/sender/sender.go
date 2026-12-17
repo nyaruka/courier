@@ -292,7 +292,7 @@ func (w *Sender) sendMessage(msg *models.MsgOut) {
 func (w *Sender) sendByHandler(ctx context.Context, h channels.Handler, m *models.MsgOut, clog *models.ChannelLog, log *slog.Logger) (*models.StatusUpdate, *channels.SendResult, bool) {
 	rt := w.foreman.rt
 	res := &channels.SendResult{}
-	err := h.Send(ctx, m, res, clog)
+	err := safeSend(ctx, h, m, res, clog)
 
 	// if the channel can't take any more for now, stop popping its messages so they wait in our queue rather than its
 	paused := false
@@ -349,4 +349,17 @@ func (w *Sender) sendByHandler(ctx context.Context, h channels.Handler, m *model
 	}
 
 	return status, res, notSent
+}
+
+// safeSend calls the handler's Send, turning a panic into an error, as nothing above it recovers and the message would
+// crash the process again each time it's retried
+func safeSend(ctx context.Context, h channels.Handler, m *models.MsgOut, res *channels.SendResult, clog *models.ChannelLog) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			runtime.PanicHandler(p, map[string]string{"channel_type": string(h.ChannelType())})
+			err = fmt.Errorf("panic sending message: %v", p)
+		}
+	}()
+
+	return h.Send(ctx, m, res, clog)
 }

@@ -82,8 +82,9 @@ type Messaging struct {
 	Timestamp int64 `json:"timestamp"`
 
 	OptIn *struct {
-		Type string `json:"type"`
-		Ref  string `json:"ref"`
+		Type    string `json:"type"`
+		Ref     string `json:"ref"`
+		UserRef string `json:"user_ref"`
 	} `json:"optin"`
 
 	Referral *struct {

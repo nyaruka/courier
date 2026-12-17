@@ -2,7 +2,6 @@
 package clickatell
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"mime"
@@ -11,7 +10,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/buger/jsonparser"
 	"github.com/nyaruka/courier/v26/core/channels"
@@ -107,11 +105,7 @@ func (h *handler) receiveMessage(ctx context.Context, channel *models.Channel, r
 		text, _ = url.QueryUnescape(text)
 
 		// then decode from UTF16
-		textBytes := []byte{}
-		for _, textByte := range text {
-			textBytes = append(textBytes, byte(textByte))
-		}
-		text, _ = decodeUTF16BE(textBytes)
+		text, _ = decodeUTF16BE([]byte(text))
 	}
 
 	// clickatell URL encodes escapes ISO 8859 escape sequences
@@ -141,18 +135,11 @@ func decodeUTF16BE(b []byte) (string, error) {
 	if len(b)%2 != 0 {
 		return "", fmt.Errorf("byte slice must be of even length: %v", b)
 	}
-	u16s := make([]uint16, 1)
-	ret := &bytes.Buffer{}
-	b8buf := make([]byte, 4)
-
-	lb := len(b)
-	for i := 0; i < lb; i += 2 {
-		u16s[0] = uint16(b[i+1]) + (uint16(b[i]) << 8)
-		r := utf16.Decode(u16s)
-		n := utf8.EncodeRune(b8buf, r[0])
-		ret.Write(b8buf[:n])
+	u16s := make([]uint16, len(b)/2)
+	for i := range u16s {
+		u16s[i] = uint16(b[2*i])<<8 | uint16(b[2*i+1])
 	}
-	return ret.String(), nil
+	return string(utf16.Decode(u16s)), nil
 }
 
 func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.SendResult, clog *models.ChannelLog) error {

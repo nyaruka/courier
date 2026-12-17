@@ -82,33 +82,33 @@ func (h *handler) receiveMessage(ctx context.Context, channel *models.Channel, r
 		return channels.Ignore("no messages, ignored")
 	}
 
-	err = utils.Validate(payload[0])
-	if err != nil {
-		return err
+	// callbacks are batched, so every one of them is ours to handle
+	for _, messagePayload := range payload {
+		if err := utils.Validate(messagePayload); err != nil {
+			return err
+		}
+
+		// create our date from the timestamp
+		// 2017-05-03T06:04:45Z
+		date, err := time.Parse("2006-01-02T15:04:05Z", messagePayload.Message.Time)
+		if err != nil {
+			return fmt.Errorf("invalid date format: %s", messagePayload.Message.Time)
+		}
+
+		// create our URN
+		urn, err := urns.ParsePhone(messagePayload.Message.From, channel.Country(), true, false)
+		if err != nil {
+			return err
+		}
+		// build our msg
+		msg := models.NewIncomingMsg(channel, urn, messagePayload.Message.Text, messagePayload.Message.ID, clog).WithReceivedOn(date)
+
+		for _, attURL := range messagePayload.Message.Media {
+			msg.WithAttachment(attURL)
+		}
+
+		in.Msg(msg)
 	}
-
-	messagePayload := payload[0]
-
-	// create our date from the timestamp
-	// 2017-05-03T06:04:45Z
-	date, err := time.Parse("2006-01-02T15:04:05Z", messagePayload.Message.Time)
-	if err != nil {
-		return fmt.Errorf("invalid date format: %s", messagePayload.Message.Time)
-	}
-
-	// create our URN
-	urn, err := urns.ParsePhone(messagePayload.Message.From, channel.Country(), true, false)
-	if err != nil {
-		return err
-	}
-	// build our msg
-	msg := models.NewIncomingMsg(channel, urn, messagePayload.Message.Text, messagePayload.Message.ID, clog).WithReceivedOn(date)
-
-	for _, attURL := range messagePayload.Message.Media {
-		msg.WithAttachment(attURL)
-	}
-
-	in.Msg(msg)
 	return nil
 }
 
@@ -144,23 +144,22 @@ func (h *handler) receiveStatus(ctx context.Context, channel *models.Channel, r 
 		return channels.Ignore("no messages, ignored")
 	}
 
-	err = utils.Validate(payload[0])
-	if err != nil {
-		return err
-	}
+	for _, statusPayload := range payload {
+		if err := utils.Validate(statusPayload); err != nil {
+			return err
+		}
 
-	statusPayload := payload[0]
-	msgStatus, found := statusMapping[statusPayload.Type]
-	if !found {
-		return handlers.UnknownStatusError(statusMapping, statusPayload.Type)
-	}
+		msgStatus, found := statusMapping[statusPayload.Type]
+		if !found {
+			return handlers.UnknownStatusError(statusMapping, statusPayload.Type)
+		}
 
-	if statusPayload.ErrorCode != 0 {
-		clog.Error(models.ErrorExternal(strconv.Itoa(statusPayload.ErrorCode), statusPayload.Description))
-	}
+		if statusPayload.ErrorCode != 0 {
+			clog.Error(models.ErrorExternal(strconv.Itoa(statusPayload.ErrorCode), statusPayload.Description))
+		}
 
-	status := models.NewStatusUpdateByExternalID(channel, statusPayload.Message.ID, msgStatus, clog)
-	in.Status(status)
+		in.Status(models.NewStatusUpdateByExternalID(channel, statusPayload.Message.ID, msgStatus, clog))
+	}
 	return nil
 }
 

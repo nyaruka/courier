@@ -22,6 +22,7 @@ import (
 	"github.com/nyaruka/gocommon/urns"
 	"github.com/nyaruka/vkutil/assertvk"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestWriteStatusUpdates(t *testing.T) {
@@ -1042,4 +1043,39 @@ func TestSetSentExternalIDs(t *testing.T) {
 	s.SetSentExternalIDs([]string{"", "p1", "p2", "p1"})
 	assert.Equal(t, []string{"p1", "p2"}, s.SentExternalIDs())
 	assert.Equal(t, "", s.ExternalIdentifier())
+}
+
+func TestErroredReportByExternalIDClearsSent(t *testing.T) {
+	ctx, rt := testsuite.Runtime(t)
+
+	defer testsuite.ResetDB(t, rt)
+	defer testsuite.ResetValkey(t, rt)
+
+	kn, err := models.GetChannel(ctx, "KN", "dbc126ed-66bc-4e28-b67b-81dc3327c95d")
+	require.NoError(t, err)
+
+	const msgUUID = models.MsgUUID("0199df0f-9f82-7689-b02d-f34105991321")
+
+	rt.DB.MustExec(`UPDATE msgs_msg SET status = 'Q', external_identifier = NULL, log_uuids = '{}' WHERE direction = 'O'`)
+
+	// the message is wired and marked as sent, as the sender does
+	wired := models.NewSendStatusUpdate(kn, msgUUID, models.MsgStatusWired, models.NewChannelLog(models.ChannelLogTypeMsgSend, kn, nil, nil))
+	wired.SetSentExternalIDs([]string{"ext1"})
+	require.NoError(t, models.WriteStatusUpdate(ctx, rt, wired))
+	models.FlushStatusWriter()
+
+	vc := rt.VK.Get()
+	defer vc.Close()
+	require.NoError(t, models.SentMsgs.Add(ctx, vc, string(msgUUID)))
+
+	// the provider reports it errored by its external id, which must clear the flag so that the retry isn't skipped
+	clog := models.NewChannelLog(models.ChannelLogTypeMsgStatus, kn, nil, nil)
+	require.NoError(t, models.WriteStatusUpdate(ctx, rt, models.NewStatusUpdateByExternalID(kn, "ext1", models.MsgStatusErrored, clog)))
+	models.FlushStatusWriter()
+
+	assertdb.Query(t, rt.DB, `SELECT status FROM msgs_msg WHERE uuid = $1`, msgUUID).Returns("E")
+
+	sent, err := models.WasMsgSent(ctx, rt, msgUUID)
+	require.NoError(t, err)
+	assert.False(t, sent)
 }

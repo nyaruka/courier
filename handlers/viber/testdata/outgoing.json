@@ -1046,5 +1046,78 @@
             }
         },
         "log_errors": []
+    },
+    {
+        "label": "Send Unsupported Attachment As Link",
+        "msg": {
+            "text": "My doc!",
+            "urn": "viber:xy5/5y6O81+/kbWHpLhBoA==",
+            "attachments": [
+                "application/pdf:https://localhost/doc.pdf"
+            ]
+        },
+        "http_mocks": {
+            "https://chatapi.viber.com/pa/send_message": [
+                {
+                    "status": 200,
+                    "body": {
+                        "status": 0,
+                        "status_message": "ok",
+                        "message_token": 4987381194038857789
+                    }
+                },
+                {
+                    "status": 200,
+                    "body": {
+                        "status": 0,
+                        "status_message": "ok",
+                        "message_token": 4987381194038857789
+                    }
+                }
+            ]
+        },
+        "requests": [
+            {
+                "method": "POST",
+                "url": "https://chatapi.viber.com/pa/send_message",
+                "headers": {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                "body": {
+                    "auth_token": "Token",
+                    "receiver": "xy5/5y6O81+/kbWHpLhBoA==",
+                    "text": "https://localhost/doc.pdf",
+                    "type": "text",
+                    "tracking_data": "0191e180-7d60-7000-aded-7d8b151cbd5b"
+                }
+            },
+            {
+                "method": "POST",
+                "url": "https://chatapi.viber.com/pa/send_message",
+                "headers": {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                "body": {
+                    "auth_token": "Token",
+                    "receiver": "xy5/5y6O81+/kbWHpLhBoA==",
+                    "text": "My doc!",
+                    "type": "text",
+                    "tracking_data": "0191e180-7d60-7000-aded-7d8b151cbd5b"
+                }
+            }
+        ],
+        "external_ids": [
+            "4987381194038857789",
+            "4987381194038857789"
+        ],
+        "cost": 2,
+        "log_errors": [
+            {
+                "code": "media_unsupported",
+                "message": "Unsupported attachment media type: application/pdf."
+            }
+        ]
     }
 ]

@@ -14,6 +14,7 @@ var (
 	WriteMsgToDB          = writeMsgToDB
 	InsertTimeoutFire     = insertTimeoutFire
 	SentExternalIDs       = sentExternalIDs
+	SentMsgs              = sentMsgs
 )
 
 // SetURNSleep enables or disables the artificial sleep used to test URN creation races

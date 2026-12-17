@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/nyaruka/courier/v26/core/models"
 )
@@ -82,6 +83,12 @@ func SplitText(text string, max int) []string {
 	parts := make([]string, 0, 2)
 	part := bytes.Buffer{}
 	for _, r := range text {
+		// a multibyte rune can take us past max without ever landing on it
+		if part.Len() > 0 && part.Len()+utf8.RuneLen(r) > max {
+			parts = append(parts, strings.TrimSpace(part.String()))
+			part.Reset()
+		}
+
 		part.WriteRune(r)
 		if part.Len() == max || (part.Len() > max-6 && r == ' ') {
 			parts = append(parts, strings.TrimSpace(part.String()))

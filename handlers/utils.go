@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/nyaruka/courier/v26/core/models"
 	"github.com/nyaruka/courier/v26/utils"
@@ -97,10 +98,10 @@ var base64Encoding = base64.StdEncoding.Strict()
 //   - check it's at least 60 characters
 //   - check its length is divisible by 4
 //   - check that there's no whitespace
-//   - check the decoded string contains at least 50% ascii
+//   - check the decoded string isn't empty, has no control characters and contains at least 50% ascii
 func DecodePossibleBase64(original string) string {
 	stripped := strings.TrimSpace(strings.Replace(strings.Replace(original, "\r", "", -1), "\n", "", -1))
-	length := len([]rune(stripped))
+	length := len(stripped)
 
 	if length < 60 || length%4 != 0 {
 		return original
@@ -116,14 +117,19 @@ func DecodePossibleBase64(original string) string {
 	}
 
 	decoded := utils.DecodeUTF8(decodedBytes)
-	numASCIIChars := 0
+	numChars, numASCIIChars := 0, 0
 	for _, c := range decoded {
+		// text that only looks like base64 (a token, a run of one letter) tends to decode to control characters
+		if unicode.IsControl(c) && c != '\n' && c != '\r' && c != '\t' {
+			return original
+		}
 		if c <= 127 {
 			numASCIIChars++
 		}
+		numChars++
 	}
 
-	if float32(numASCIIChars)/float32(len([]rune(decoded))) < 0.5 {
+	if numChars == 0 || float32(numASCIIChars)/float32(numChars) < 0.5 {
 		return original
 	}
 

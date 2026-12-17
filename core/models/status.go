@@ -182,9 +182,11 @@ func flushStatuses(ctx context.Context, rt *runtime.Runtime, batch []*StatusUpda
 	ctx, cancel := context.WithTimeout(ctx, time.Second*30)
 	defer cancel()
 
-	unresolved, err := writeStatusUpdatesToDB(ctx, rt, batch)
+	unresolved, unwritten, err := writeStatusUpdatesToDB(ctx, rt, batch)
 	if err != nil {
-		return nil, err // no partial success from a batched update so retry the whole batch later
+		// respool only what wasn't committed, as reapplying an update can count an errored attempt twice
+		slog.Error("error writing spooled statuses", "error", err)
+		return unwritten, nil
 	}
 	logUnresolved(slog.Default(), unresolved)
 	return nil, nil
@@ -194,14 +196,14 @@ func flushStatuses(ctx context.Context, rt *runtime.Runtime, batch []*StatusUpda
 func writeStatusUpdates(ctx context.Context, rt *runtime.Runtime, batch []*StatusUpdate) {
 	log := slog.With("comp", "status writer")
 
-	unresolved, err := writeStatusUpdatesToDB(ctx, rt, batch)
+	unresolved, unwritten, err := writeStatusUpdatesToDB(ctx, rt, batch)
 
-	// if we received an error, try again one at a time (in case it is one value hanging us up)
+	// if we received an error, try what wasn't committed again one at a time (in case it is one value hanging us up)
 	if err != nil {
 		var toSpool []*StatusUpdate
 
-		for _, s := range batch {
-			_, err = writeStatusUpdatesToDB(ctx, rt, []*StatusUpdate{s})
+		for _, s := range unwritten {
+			_, _, err = writeStatusUpdatesToDB(ctx, rt, []*StatusUpdate{s})
 			if err != nil {
 				log := log.With("msg_uuid", s.MsgUUID())
 
@@ -233,8 +235,8 @@ func logUnresolved(log *slog.Logger, unresolved []*StatusUpdate) {
 }
 
 // writes a batch of msg status updates to the database - messages that can't be resolved are returned and aren't
-// considered an error
-func writeStatusUpdatesToDB(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) ([]*StatusUpdate, error) {
+// considered an error. On error, also returns the updates which weren't committed.
+func writeStatusUpdatesToDB(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) ([]*StatusUpdate, []*StatusUpdate, error) {
 	// get the statuses which are missing msg UUIDs
 	missingUUID := make([]*StatusUpdate, 0, len(statuses))
 	for _, s := range statuses {
@@ -245,7 +247,7 @@ func writeStatusUpdatesToDB(ctx context.Context, rt *runtime.Runtime, statuses [
 
 	if len(missingUUID) > 0 {
 		if err := resolveStatusUpdateByExternalIdentifier(ctx, rt, missingUUID); err != nil {
-			return nil, fmt.Errorf("error resolving status updates by external identifier: %w", err)
+			return nil, statuses, fmt.Errorf("error resolving status updates by external identifier: %w", err)
 		}
 	}
 
@@ -260,11 +262,19 @@ func writeStatusUpdatesToDB(ctx context.Context, rt *runtime.Runtime, statuses [
 		}
 	}
 
+	var unwritten []*StatusUpdate
+	var writeErr error
+
 	if len(resolved) > 0 {
-		changes, err := WriteStatusUpdates(ctx, rt, resolved)
-		if err != nil {
-			return nil, fmt.Errorf("error writing resolved status updates: %w", err)
+		var changes []*StatusChange
+		changes, unwritten, writeErr = writeStatusUpdateRounds(ctx, rt, resolved)
+		if writeErr != nil {
+			writeErr = fmt.Errorf("error writing resolved status updates: %w", writeErr)
 		}
+
+		// an errored report resolved by external id couldn't clear the sent flag when it was queued, and without that
+		// the retry would be skipped as a duplicate send
+		clearSentOfErrored(ctx, rt, changes)
 
 		for _, c := range changes {
 			if _, err := rt.Dynamo.History.Queue(c); err != nil {
@@ -284,7 +294,22 @@ func writeStatusUpdatesToDB(ctx context.Context, rt *runtime.Runtime, statuses [
 		}
 	}
 
-	return unresolved, nil
+	if writeErr != nil {
+		// unresolved updates aren't retried, so log them as when the write succeeds
+		logUnresolved(slog.Default(), unresolved)
+		return nil, unwritten, writeErr
+	}
+	return unresolved, nil, nil
+}
+
+func clearSentOfErrored(ctx context.Context, rt *runtime.Runtime, changes []*StatusChange) {
+	for _, c := range changes {
+		if c.MsgStatus == MsgStatusErrored {
+			if err := ClearMsgSent(ctx, rt, c.MsgUUID); err != nil {
+				slog.Error("error clearing sent flag", "error", err, "msg_uuid", c.MsgUUID)
+			}
+		}
+	}
 }
 
 // counts the messages which the given changes failed on their channels, logging rather than failing on errors since
@@ -766,15 +791,28 @@ func writeOvertakenStatus(ctx context.Context, rt *runtime.Runtime, tx *sqlx.Tx,
 // WriteStatusUpdates writes the given status updates to the database and returns the resulting changes in message
 // status. Updates which don't change a message's status - because it's already moved past them - aren't returned.
 func WriteStatusUpdates(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) ([]*StatusChange, error) {
+	changes, _, err := writeStatusUpdateRounds(ctx, rt, statuses)
+	if err != nil {
+		return nil, err
+	}
+	return changes, nil
+}
+
+// writeStatusUpdateRounds is WriteStatusUpdates, but on error it also returns the changes from the rounds which were
+// committed and the updates which weren't, so that only those are retried
+func writeStatusUpdateRounds(ctx context.Context, rt *runtime.Runtime, statuses []*StatusUpdate) ([]*StatusChange, []*StatusUpdate, error) {
 	changes := make([]*StatusChange, 0, len(statuses))
 	newURNs := make([]*contactNewURNs, 0)
 
 	if err := writeSentSegments(ctx, rt, statuses); err != nil {
-		return nil, err
+		return nil, statuses, err
 	}
 
 	// a single bulk update can only apply one update per message - postgres silently drops the others - so updates for
 	// the same message are written in successive rounds, each holding at most one per message, in the order queued
+	var unwritten []*StatusUpdate
+	var err error
+
 	for len(statuses) > 0 {
 		round := make([]*StatusUpdate, 0, len(statuses))
 		rest := make([]*StatusUpdate, 0)
@@ -789,9 +827,12 @@ func WriteStatusUpdates(ctx context.Context, rt *runtime.Runtime, statuses []*St
 			}
 		}
 
-		roundChanges, roundNewURNs, err := writeStatusUpdateRound(ctx, rt, round)
+		var roundChanges []*StatusChange
+		var roundNewURNs []*contactNewURNs
+		roundChanges, roundNewURNs, err = writeStatusUpdateRound(ctx, rt, round)
 		if err != nil {
-			return nil, err
+			unwritten = append(round, rest...)
+			break
 		}
 
 		changes = append(changes, roundChanges...)
@@ -799,15 +840,15 @@ func WriteStatusUpdates(ctx context.Context, rt *runtime.Runtime, statuses []*St
 		statuses = rest
 	}
 
-	// queued once all rounds are written so that a contact whose statuses span rounds - delivered and read for the
-	// same message arriving together - is only queued one task. Best-effort - the statuses themselves are written.
+	// queued after the rounds so that a contact whose statuses span rounds - delivered and read for the same message
+	// arriving together - is only queued one task. Best-effort - the statuses themselves are written.
 	if len(newURNs) > 0 {
 		if err := queueStatusNewURNs(ctx, rt, newURNs); err != nil {
 			slog.Error("error queuing new URNs from status updates", "error", err)
 		}
 	}
 
-	return changes, nil
+	return changes, unwritten, err
 }
 
 // writes a set of status updates, containing at most one per message. Returns the changes in message status, and the

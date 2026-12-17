@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/nyaruka/courier/v26/core/models"
@@ -83,4 +84,14 @@ func TestSplitText(t *testing.T) {
 	assert.Equal(t, []string{"This is a message", "longer than 10"}, handlers.SplitText("This is a message longer than 10", 20))
 	assert.Equal(t, []string{" "}, handlers.SplitText(" ", 20))
 	assert.Equal(t, []string{"This is a message", "longer than 10"}, handlers.SplitText("This is a message   longer than 10", 20))
+
+	// multibyte runes never land exactly on max, but parts still can't go over it
+	for _, text := range []string{strings.Repeat("这", 200), "a" + strings.Repeat("é", 200)} {
+		parts := handlers.SplitText(text, 160)
+		assert.Greater(t, len(parts), 1)
+		for _, p := range parts {
+			assert.LessOrEqual(t, len(p), 160)
+		}
+		assert.Equal(t, text, strings.Join(parts, ""))
+	}
 }

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf16"
 
 	"github.com/nyaruka/courier/v26/core/channels"
 	"github.com/nyaruka/courier/v26/core/models"
@@ -227,6 +228,14 @@ func (h *handler) sendMsgPart(
 	return "", channels.ErrResponseContent
 }
 
+// the media types we have a send method for
+var sendableMediaTypes = []handlers.MediaType{
+	handlers.MediaTypeImage, handlers.MediaTypeVideo, handlers.MediaTypeAudio, handlers.MediaTypeApplication,
+}
+
+// in UTF-16 code units, see https://core.telegram.org/bots/api#sendphoto
+const maxCaptionLength = 1024
+
 func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.SendResult, clog *models.ChannelLog) error {
 	authToken := msg.Channel().StringConfigForKey(models.ConfigAuthToken, "")
 	if authToken == "" {
@@ -238,9 +247,18 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 		return fmt.Errorf("error resolving attachments: %w", err)
 	}
 
-	// we only caption if there is only a single attachment
+	// drop attachments we can't send up front, so that the text isn't used as the caption of one of them
+	attachments = slices.DeleteFunc(attachments, func(a *handlers.Attachment) bool {
+		if !slices.Contains(sendableMediaTypes, a.Type) {
+			clog.Error(models.ErrorMediaUnsupported(a.ContentType))
+			return true
+		}
+		return false
+	})
+
+	// we only caption if there is only a single attachment, and the text fits in a caption
 	caption := ""
-	if len(attachments) == 1 {
+	if len(attachments) == 1 && len(utf16.Encode([]rune(msg.Text()))) <= maxCaptionLength {
 		caption = msg.Text()
 	}
 
@@ -348,8 +366,6 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 			}
 			res.AddExternalID(externalID)
 
-		default:
-			clog.Error(models.ErrorMediaUnsupported(attachment.ContentType))
 		}
 	}
 

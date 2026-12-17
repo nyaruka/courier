@@ -371,5 +371,199 @@
                 }
             ]
         }
+    },
+    {
+        "label": "Receive Batch",
+        "url": "/c/bw/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/receive/",
+        "data": [
+            {
+                "type": "message-received",
+                "time": "2016-09-14T18:20:16Z",
+                "description": "Incoming message received",
+                "to": "12345678902",
+                "message": {
+                    "id": "14762070468292kw2fuqty55yp2b2",
+                    "time": "2016-09-14T18:20:16Z",
+                    "to": [
+                        "+12345678902"
+                    ],
+                    "from": "+12065551234",
+                    "text": "hello world",
+                    "applicationId": "93de2206-9669-4e07-948d-329f4b722ee2",
+                    "media": [
+                        "https://messaging.bandwidth.com/api/v2/users/{accountId}/media/14762070468292kw2fuqty55yp2b2/0/bw.png"
+                    ],
+                    "owner": "+12345678902",
+                    "direction": "in",
+                    "segmentCount": 1
+                }
+            },
+            {
+                "type": "message-received",
+                "time": "2016-09-14T18:20:16Z",
+                "description": "Incoming message received",
+                "to": "12345678902",
+                "message": {
+                    "id": "second",
+                    "time": "2016-09-14T18:20:16Z",
+                    "to": [
+                        "+12345678902"
+                    ],
+                    "from": "+12065551234",
+                    "text": "second message",
+                    "applicationId": "93de2206-9669-4e07-948d-329f4b722ee2",
+                    "media": [],
+                    "owner": "+12345678902",
+                    "direction": "in",
+                    "segmentCount": 1
+                }
+            }
+        ],
+        "response": {
+            "status": 200,
+            "body": {
+                "message": "Message Accepted",
+                "data": [
+                    {
+                        "type": "msg",
+                        "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                        "msg_uuid": "019a9d21-69a0-7000-85c5-5f26b6333b45",
+                        "text": "hello world",
+                        "urn": "tel:+12065551234",
+                        "attachments": [
+                            "https://messaging.bandwidth.com/api/v2/users/{accountId}/media/14762070468292kw2fuqty55yp2b2/0/bw.png"
+                        ],
+                        "external_id": "14762070468292kw2fuqty55yp2b2",
+                        "received_on": "2016-09-14T18:20:16Z"
+                    },
+                    {
+                        "type": "msg",
+                        "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                        "msg_uuid": "019a4688-dd30-7000-922a-140a8d709670",
+                        "text": "second message",
+                        "urn": "tel:+12065551234",
+                        "external_id": "second",
+                        "received_on": "2016-09-14T18:20:16Z"
+                    }
+                ]
+            }
+        },
+        "msgs": [
+            {
+                "uuid": "019a9d21-69a0-7000-85c5-5f26b6333b45",
+                "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                "urn": "tel:+12065551234",
+                "text": "hello world",
+                "attachments": [
+                    "https://messaging.bandwidth.com/api/v2/users/{accountId}/media/14762070468292kw2fuqty55yp2b2/0/bw.png"
+                ],
+                "external_id": "14762070468292kw2fuqty55yp2b2",
+                "created_on": "2025-11-02T21:46:03Z",
+                "received_on": "2016-09-14T18:20:16Z",
+                "log_uuids": [
+                    "019a4688-c9a8-7000-a2fa-46552096f38f"
+                ]
+            },
+            {
+                "uuid": "019a4688-dd30-7000-922a-140a8d709670",
+                "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                "urn": "tel:+12065551234",
+                "text": "second message",
+                "external_id": "second",
+                "created_on": "2025-11-02T21:46:05Z",
+                "received_on": "2016-09-14T18:20:16Z",
+                "log_uuids": [
+                    "019a4688-c9a8-7000-a2fa-46552096f38f"
+                ]
+            }
+        ],
+        "log": {
+            "type": "receive",
+            "errors": []
+        }
+    },
+    {
+        "label": "Status Batch",
+        "url": "/c/bw/8eb23e93-5ecb-45ba-b726-3b064e0c56ab/status/",
+        "data": [
+            {
+                "type": "message-delivered",
+                "time": "2016-09-14T18:20:16Z",
+                "description": "ok",
+                "to": "+12345678902",
+                "message": {
+                    "id": "12345",
+                    "time": "2016-09-14T18:20:16Z",
+                    "to": [
+                        "+12345678902"
+                    ],
+                    "from": "+12345678901",
+                    "text": "",
+                    "applicationId": "93de2206-9669-4e07-948d-329f4b722ee2",
+                    "owner": "+12345678902",
+                    "direction": "out",
+                    "segmentCount": 1
+                }
+            },
+            {
+                "type": "message-delivered",
+                "time": "2016-09-14T18:20:16Z",
+                "description": "ok",
+                "to": "+12345678902",
+                "message": {
+                    "id": "second",
+                    "time": "2016-09-14T18:20:16Z",
+                    "to": [
+                        "+12345678902"
+                    ],
+                    "from": "+12345678901",
+                    "text": "",
+                    "applicationId": "93de2206-9669-4e07-948d-329f4b722ee2",
+                    "owner": "+12345678902",
+                    "direction": "out",
+                    "segmentCount": 1
+                }
+            }
+        ],
+        "response": {
+            "status": 200,
+            "body": {
+                "message": "Status Update Accepted",
+                "data": [
+                    {
+                        "type": "status",
+                        "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                        "status": "D",
+                        "external_id": "12345"
+                    },
+                    {
+                        "type": "status",
+                        "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                        "status": "D",
+                        "external_id": "second"
+                    }
+                ]
+            }
+        },
+        "statuses": [
+            {
+                "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                "channel_id": 101,
+                "external_identifier": "12345",
+                "status": "D",
+                "log_uuid": "019a0b24-a008-7000-b4b6-0cf232b9d092"
+            },
+            {
+                "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
+                "channel_id": 101,
+                "external_identifier": "second",
+                "status": "D",
+                "log_uuid": "019a0b24-a008-7000-b4b6-0cf232b9d092"
+            }
+        ],
+        "log": {
+            "type": "msg_status",
+            "errors": []
+        }
     }
 ]

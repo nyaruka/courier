@@ -77,10 +77,8 @@ const (
 	actionSaveUploadedPhotoInfo = "/photos.saveMessagesPhoto.json"
 )
 
-var (
-	// initialized on send photo attachment
-	URLPhotoUploadServer = ""
-)
+// VK's limit on uploaded photos
+const maxMediaBytes = 50 * 1024 * 1024
 
 func init() {
 	channels.RegisterHandler(newHandler)
@@ -475,7 +473,10 @@ func (h *handler) buildTextAndAttachmentParams(msg *models.MsgOut, clog *models.
 			if attachment, err := h.handleMediaUploadAndGetAttachment(msg.Channel(), mediaTypeImage, mediaExt, mediaURL, clog); err == nil {
 				msgAttachments = append(msgAttachments, attachment)
 			} else {
+				// fall back to a link rather than dropping the image
 				clog.RawError(err)
+				textBuf.WriteString("\n\n")
+				textBuf.WriteString(mediaURL)
 			}
 
 		default:
@@ -492,18 +493,17 @@ func (h *handler) handleMediaUploadAndGetAttachment(channel *models.Channel, med
 	case mediaTypeImage:
 		uploadKey := "photo"
 
-		// initialize server URL to upload photos
-		if URLPhotoUploadServer == "" {
-			if serverURL, err := h.getUploadServerURL(channel, apiBaseURL+actionGetPhotoUploadServer, clog); err == nil {
-				URLPhotoUploadServer = serverURL
-			}
+		// the upload server belongs to the channel's community, so it can't be shared between channels
+		uploadServerURL, err := h.getUploadServerURL(channel, apiBaseURL+actionGetPhotoUploadServer, clog)
+		if err != nil {
+			return "", err
 		}
 		download, err := h.downloadMedia(mediaURL)
 
 		if err != nil {
 			return "", err
 		}
-		uploadResponse, err := h.uploadMedia(URLPhotoUploadServer, uploadKey, mediaExt, download, clog)
+		uploadResponse, err := h.uploadMedia(uploadServerURL, uploadKey, mediaExt, download, clog)
 
 		if err != nil {
 			return "", err
@@ -545,8 +545,8 @@ func (h *handler) getUploadServerURL(channel *models.Channel, sendURL string, cl
 
 	uploadServer := &uploadServerPayload{}
 
-	if err = json.Unmarshal(respBody, uploadServer); err != nil {
-		return "", nil
+	if err = json.Unmarshal(respBody, uploadServer); err != nil || uploadServer.Server.UploadURL == "" {
+		return "", errors.New("unable to get upload server URL")
 	}
 	return uploadServer.Server.UploadURL, nil
 }
@@ -560,11 +560,24 @@ func (h *handler) downloadMedia(mediaURL string) (io.Reader, error) {
 	}
 
 	// access control is enforced by the client's transport
-	if res, err := h.Runtime().HTTP.Default.Do(req); err == nil {
-		return res.Body, nil
-	} else {
+	res, err := h.Runtime().HTTP.Default.Do(req)
+	if err != nil {
 		return nil, err
 	}
+	defer res.Body.Close()
+
+	if res.StatusCode/100 != 2 {
+		return nil, fmt.Errorf("error downloading media: status %d", res.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxMediaBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxMediaBytes {
+		return nil, fmt.Errorf("error downloading media: larger than %d bytes", maxMediaBytes)
+	}
+	return bytes.NewReader(body), nil
 }
 
 // uploadMedia multiform request that passes file key as uploadKey and file value as media to upload server

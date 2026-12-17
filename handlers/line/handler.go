@@ -349,7 +349,12 @@ func (h *handler) Send(ctx context.Context, msg *models.MsgOut, res *channels.Se
 		case handlers.MediaTypeImage:
 			jsonMsg, err = json.Marshal(mtImageMsg{Type: "image", URL: attachment.Media.URL(), PreviewURL: attachment.Media.URL()})
 		case handlers.MediaTypeVideo:
-			jsonMsg, err = json.Marshal(mtVideoMsg{Type: "video", URL: attachment.Media.URL(), PreviewURL: attachment.Thumbnail.URL()})
+			// LINE requires a preview image, so without a thumbnail the video can only be sent as a link
+			if attachment.Thumbnail != nil {
+				jsonMsg, err = json.Marshal(mtVideoMsg{Type: "video", URL: attachment.Media.URL(), PreviewURL: attachment.Thumbnail.URL()})
+			} else {
+				jsonMsg, err = json.Marshal(mtTextMsg{Type: "text", Text: attachment.URL})
+			}
 		case handlers.MediaTypeAudio:
 			jsonMsg, err = json.Marshal(mtAudioMsg{Type: "audio", URL: attachment.Media.URL(), Duration: attachment.Media.Duration()})
 		default:

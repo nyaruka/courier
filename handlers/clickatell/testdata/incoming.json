@@ -179,7 +179,7 @@
                         "type": "msg",
                         "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
                         "msg_uuid": "019b3665-40a0-7000-8bcd-c31ca67be6db",
-                        "text": "mexico k mis papas no tenýa dinero para comprarnos lo q querýamos..",
+                        "text": "mexico k mis papas no tenía dinero para comprarnos lo q queríamos..",
                         "urn": "tel:+250788383383",
                         "external_id": "1234",
                         "received_on": "2018-01-17T19:35:11Z"
@@ -192,7 +192,7 @@
                 "uuid": "019b3665-40a0-7000-8bcd-c31ca67be6db",
                 "channel_uuid": "8eb23e93-5ecb-45ba-b726-3b064e0c56ab",
                 "urn": "tel:+250788383383",
-                "text": "mexico k mis papas no tenýa dinero para comprarnos lo q querýamos..",
+                "text": "mexico k mis papas no tenía dinero para comprarnos lo q queríamos..",
                 "external_id": "1234",
                 "created_on": "2025-11-14T15:34:03Z",
                 "received_on": "2018-01-17T19:35:11Z",

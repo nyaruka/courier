@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/nyaruka/courier/v26/core/models"
@@ -124,6 +125,11 @@ func TestDecodePossibleBase64(t *testing.T) {
 	assert.Equal("the sweat, the tears and the sacrifice of working America", handlers.DecodePossibleBase64("dGhlIHN3ZWF0LCB0aGUgdGVhcnMgYW5kIHRoZSBzYWNyaWZpY2Ugb2Ygd29ya2luZyBBbWVyaWNh\r"))
 	assert.Contains(handlers.DecodePossibleBase64("Tm93IGlzDQp0aGUgdGltZQ0KZm9yIGFsbCBnb29kDQpwZW9wbGUgdG8NCnJlc2lzdC4NCg0KSG93IGFib3V0IGhhaWt1cz8NCkkgZmluZCB0aGVtIHRvIGJlIGZyaWVuZGx5Lg0KcmVmcmlnZXJhdG9yDQoNCjAxMjM0NTY3ODkNCiFAIyQlXiYqKCkgW117fS09Xys7JzoiLC4vPD4/fFx+YA0KQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5eg=="), "I find them to be friendly")
 	assert.Contains(handlers.DecodePossibleBase64(test6), "I received your letter today")
+
+	// text that only looks like base64 is left alone
+	for _, text := range []string{strings.Repeat("/", 60), strings.Repeat("+", 64), strings.Repeat("A", 64)} {
+		assert.Equal(text, handlers.DecodePossibleBase64(text))
+	}
 }
 
 func TestTextOnlyQuickReplies(t *testing.T) {
