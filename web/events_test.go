@@ -1,12 +1,16 @@
 package web_test
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	_ "github.com/nyaruka/courier/v26/handlers/dialog360"
+	_ "github.com/nyaruka/courier/v26/handlers/meta"
+	_ "github.com/nyaruka/courier/v26/handlers/twiml"
 	"github.com/nyaruka/courier/v26/runtime"
 	"github.com/nyaruka/courier/v26/test"
 	"github.com/nyaruka/courier/v26/testsuite"
@@ -52,6 +56,10 @@ func TestSendEvent(t *testing.T) {
 
 	server := web.NewServer(rt)
 	server.Runtime().HTTP.Default.Transport = httpx.WithTraces(httpx.WithMocks(nil, map[string][]*httpx.MockResponse{
+		"https://mock.com/messages": {
+			httpx.NewMockResponse(200, nil, []byte(`{"success":true}`)),
+			httpx.NewMockResponse(502, nil, nil),
+		},
 		"http://mock.com/action": {
 			httpx.NewMockResponse(200, nil, []byte(`OK`)),
 			httpx.NewMockResponse(502, nil, []byte(`bad gateway`)),
@@ -210,4 +218,36 @@ func TestSendEvent(t *testing.T) {
 	assert.Equal(t, 200, statusCode)
 	assert.JSONEq(t, `{"supported": true, "interval": 10}`, string(respBody))
 	assertChannelLogCount(t, rt, 2) // and all of that succeeded so no new channel logs
+
+	// A missing incoming message ID skips WhatsApp delivery without consuming the next pulse.
+	for i, channelType := range []string{"WAC", "TWA", "D3C"} {
+		uuid := fmt.Sprintf("c19c8897-f252-4829-a280-90a110c3360%d", i)
+		testsuite.InsertChannel(t, rt, test.NewMockChannel(uuid, channelType, "2022", "US",
+			[]string{"whatsapp"}, map[string]any{
+				"base_url": "https://mock.com", "auth_token": "test",
+			}))
+		body := typingEvent(channelType, "typing_started", "outgoing", uuid, "whatsapp:250788123123")
+		code, response := submit(body, "sesame")
+		require.Equal(t, 200, code, string(response))
+		assert.JSONEq(t, `{"supported": true, "interval": 20}`, string(response))
+
+		key := "event-sends:" + uuid + "|whatsapp:250788123123|typing_started"
+		rc := rt.VK.Get()
+		defer rc.Close()
+		exists, err := rc.Do("EXISTS", key)
+		require.NoError(t, err)
+		assert.Equal(t, int64(0), exists)
+
+		if channelType == "D3C" {
+			// The first real send succeeds. A second provider call would return 502.
+			body = strings.Replace(body, `"direction"`, `"msg_external_id":"wamid.123","direction"`, 1)
+			for range 2 {
+				code, response = submit(body, "sesame")
+				require.Equal(t, 200, code, string(response))
+			}
+			exists, err = rc.Do("EXISTS", key)
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), exists)
+		}
+	}
 }

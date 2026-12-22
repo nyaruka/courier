@@ -471,6 +471,8 @@ func (h *handler) SendableEvents(*models.Channel) map[string]time.Duration {
 	return sendableEvents[h.ChannelType()]
 }
 
+func (h *handler) RequiresTypingMsgID() bool { return h.ChannelType() == "TWA" }
+
 // SendEvent sends a typing started event as a typing indicator, which Twilio implements as marking the
 // referenced incoming message as read and displaying an indicator until a reply is sent.
 // See https://www.twilio.com/docs/whatsapp/api/typing-indicators-resource

@@ -47,6 +47,8 @@ type Handler interface {
 	// given channel's platform, mapped to how often each should be resent to sustain its effect (zero if
 	// it never needs resending). Support can vary between channels of the same type, e.g. by config.
 	SendableEvents(*models.Channel) map[string]time.Duration
+	// RequiresTypingMsgID indicates that typing_started must reference an incoming message.
+	RequiresTypingMsgID() bool
 	SendEvent(context.Context, *models.Channel, events.Event, *models.ChannelLog) error
 
 	// ReportsStatus returns whether the given channel's provider reports on the messages sent on it, e.g. with delivery

@@ -112,6 +112,8 @@ func (h *mockHandler) SendableEvents(ch *models.Channel) map[string]time.Duratio
 	return map[string]time.Duration{events.TypeTypingStarted: 10 * time.Second}
 }
 
+func (h *mockHandler) RequiresTypingMsgID() bool { return false }
+
 func (h *mockHandler) RespondStatuses(ctx context.Context, w http.ResponseWriter, c *models.Channel, statuses []*models.StatusUpdate) error {
 	return channels.RespondStatuses(w, statuses)
 }

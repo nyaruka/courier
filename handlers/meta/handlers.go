@@ -610,6 +610,8 @@ func (h *handler) SendableEvents(*models.Channel) map[string]time.Duration {
 	return sendableEvents[h.ChannelType()]
 }
 
+func (h *handler) RequiresTypingMsgID() bool { return h.ChannelType() == "WAC" }
+
 func (h *handler) SendEvent(ctx context.Context, ch *models.Channel, event events.Event, clog *models.ChannelLog) error {
 	if h.ChannelType() == "FBA" || h.ChannelType() == "IG" {
 		return h.sendFacebookInstagramEvent(ctx, ch, event, clog)

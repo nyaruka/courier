@@ -95,6 +95,11 @@ func sendEvent(ctx context.Context, s *Server, r *http.Request) (*sendEventRespo
 	intervalSecs := int(interval / time.Second)
 	resp := &sendEventResponse{Supported: true, Interval: intervalSecs}
 
+	// Skip before throttling so the first pulse with a usable ID can go out immediately.
+	if typing, ok := event.(*events.TypingStarted); ok && typing.MsgExternalID == "" && handler.RequiresTypingMsgID() {
+		return resp, nil
+	}
+
 	// sustained events are throttled to their interval with a valkey key that expires when the platform
 	// needs a resend - one-shot events (interval 0, or anything below our 1 second resolution) always
 	// go through
