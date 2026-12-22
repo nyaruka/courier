@@ -214,6 +214,8 @@ func (h *handler) SendableEvents(*models.Channel) map[string]time.Duration {
 	return sendableEvents
 }
 
+func (h *handler) RequiresTypingMsgID() bool { return true }
+
 // SendEvent sends a typing started event as a typing indicator, which WhatsApp implements as marking
 // the referenced incoming message as read with a typing_indicator field - so it also marks messages as
 // read, which is acceptable because we only send one when a reply is being composed.

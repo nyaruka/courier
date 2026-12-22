@@ -108,6 +108,8 @@ func (h *BaseHandler) SendableEvents(*models.Channel) map[string]time.Duration {
 	return nil
 }
 
+func (h *BaseHandler) RequiresTypingMsgID() bool { return false }
+
 // ReportsStatus declares that the provider doesn't report on sent messages - handlers whose providers do should override
 func (h *BaseHandler) ReportsStatus(*models.Channel) bool {
 	return false
